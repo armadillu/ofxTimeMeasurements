@@ -8,6 +8,8 @@
  */
 
 #include "ofxTimeMeasurements.h"
+#include <algorithm>
+#include <cmath>
 #include <float.h>
 
 #ifndef TIME_MEASUREMENTS_DISABLED
@@ -1077,8 +1079,7 @@ void ofxTimeMeasurements::draw(int x, int y) {
 		if(drawLines[i].plotColor.a > 0){ //plot highlight on the sides
 			ofSetColor(drawLines[i].plotColor);
 			float y1 = y + 2.4f + i * charH;
-			int voffset = -2;
-			if(fontRenderer == RENDER_WITH_OFXFONTSTASH || fontRenderer == RENDER_WITH_OFXFONTSTASH2) voffset = 0;
+			int voffset = fontRenderer == RENDER_WITH_OF_BITMAP_FONT ? -2 : 0;
 			ofDrawTriangle(	x, y1 + voffset,
 							x, y1 + charH + voffset,
 							x + charW * 0.7f, y1 + charH * 0.5f + voffset);
@@ -1237,6 +1238,12 @@ void ofxTimeMeasurements::endTextBatch(){
 	#ifdef USE_OFX_FONTSTASH2
 	if(fontRenderer == RENDER_WITH_OFXFONTSTASH2){
 		font2.endBatch();
+	}
+	#endif
+	#ifdef USE_OFX_SLUG
+	if(fontRenderer == RENDER_WITH_OFXSLUG && !slugLines.empty()){
+		slugFont.drawPositionedLines(slugLines);
+		slugLines.clear();
 	}
 	#endif
 }
@@ -1614,6 +1621,10 @@ void ofxTimeMeasurements::saveSettings(){
 
 void ofxTimeMeasurements::_appExited(ofEventArgs &e){
 	if(savesSettingsOnExit) saveSettings();
+	#ifdef USE_OFX_SLUG
+	slugFont.clear();
+	if(fontRenderer == RENDER_WITH_OFXSLUG) drawUiWithBitmapFont();
+	#endif
 }
 
 #ifdef USE_OFX_FONTSTASH
@@ -1644,6 +1655,22 @@ void ofxTimeMeasurements::drawUiWithFontStash2(string fontPath, float fontSize_)
 }
 #endif
 
+#ifdef USE_OFX_SLUG
+void ofxTimeMeasurements::drawUiWithSlug(const std::string & fontPath, float fontSize){
+	if(!std::isfinite(fontSize) || fontSize <= 0){
+		ofLogError("ofxTimeMeasurements") << "ofxSlug requires a positive font size";
+		return;
+	}
+	if(!slugFont.addFont("mono", fontPath)) return;
+
+	slugStyle = ofxSlug::Style("mono", fontSize);
+	charW = slugFont.parseText("M", slugStyle).front().advance;
+	const auto bounds = slugFont.getTextBounds("Mp", slugStyle, 0, 0);
+	charH = std::ceil(std::max(bounds.height * 1.25f, fontSize * 1.2f));
+	fontRenderer = RENDER_WITH_OFXSLUG;
+}
+#endif
+
 void ofxTimeMeasurements::drawUiWithBitmapFont(){
 	fontRenderer = RENDER_WITH_OF_BITMAP_FONT;
 	charW = 8;
@@ -1668,6 +1695,16 @@ void ofxTimeMeasurements::drawString(const string & text, const float & x, const
 			}
 			break;
 		#endif
+
+		#ifdef USE_OFX_SLUG
+		case RENDER_WITH_OFXSLUG:{
+			auto style = slugStyle;
+			style.color = ofGetStyle().color;
+			// These rows are already laid out with spaces for column alignment.
+			slugLines.push_back({x + 2, y - charH * 0.2f, slugFont.parseText(text, style)});
+			break;
+		}
+		#endif
 		default:break;
 	}
 }
@@ -1677,7 +1714,7 @@ void ofxTimeMeasurements::setUiScale(float scale){
 	if(fabs(scale - uiScale) > FLT_EPSILON){
 		uiScale = scale;
 		#ifdef USE_OFX_FONTSTASH
-		if(fontStashFile.size()){
+		if(fontRenderer == RENDER_WITH_OFXFONTSTASH && !fontStashFile.empty()){
 			drawUiWithFontStash(fontStashFile, fontSize);
 		}
 		#endif
@@ -1728,8 +1765,9 @@ void ofxTimeMeasurements::setMsPrecision(int digits){
 float ofxTimeMeasurements::getWidth() const{
 	switch(fontRenderer){
 		case RENDER_WITH_OF_BITMAP_FONT: return (maxW + 1) * charW;
-		case RENDER_WITH_OFXFONTSTASH: return (maxW + 0.25) * charW;
-		case RENDER_WITH_OFXFONTSTASH2: return (maxW + 0.25) * charW;
+		case RENDER_WITH_OFXFONTSTASH:
+		case RENDER_WITH_OFXFONTSTASH2:
+		case RENDER_WITH_OFXSLUG: return (maxW + 0.25) * charW;
 	}
 	return 0.0f;
 }

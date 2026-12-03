@@ -209,6 +209,16 @@ Another perk of using ofxFontStash is that you can set a custom font/UI scale. L
 This can be useful on retina/4k screens to make the widget more legible, as shown on the screenshot below.
 ![img](https://farm1.staticflickr.com/533/20034108485_fdaa20bd72_o_d.png)
 
+#### 5.10 USING ofxSlug
+
+Add [ofxSlug](https://github.com/armadillu/ofxSlug) to your project, build with C++20 or newer, and define `USE_OFX_SLUG` for the whole project. Use the desktop programmable renderer with OpenGL 3.3 or newer. Put a monospaced font in `bin/data` and select it in `setup()`.
+
+```cpp
+TIME_SAMPLE_GET_INSTANCE()->drawUiWithSlug("fonts/VeraMono.ttf");
+```
+
+The overlay batches the widget text and the grouped plot labels in separate passes to preserve their draw order. `setUiScale()` scales the widget and its Slug text together.
+
 
 ## LICENSE
 ofxTimeMeasurements is made available under the [MIT](http://opensource.org/licenses/MIT) license.

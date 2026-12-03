@@ -64,6 +64,10 @@
 	#include "ofxFontStash2.h"
 #endif
 
+#ifdef USE_OFX_SLUG
+	#include "ofxSlug.h"
+#endif
+
 ///////////////////////////////////////////////////////////////////////////////////////////////////
 
 #include "ofxTimeMeasurementsMacros.h"
@@ -183,6 +187,11 @@ class ofxTimeMeasurements {
 		#if defined(USE_OFX_FONTSTASH2)
 		void drawUiWithFontStash2(std::string fontPath, float fontSize = 13.0f /*good with VeraMono*/);
 		ofxFontStash2::Fonts & getFont2(){return font2;}
+		#endif
+
+		#ifdef USE_OFX_SLUG
+		void drawUiWithSlug(const std::string & fontPath, float fontSize = 13.0f);
+		ofxSlug & getSlugFont(){return slugFont;}
 		#endif
 
 		void enableInternalBenchmark(bool bench){internalBenchmark = bench;}
@@ -378,7 +387,8 @@ class ofxTimeMeasurements {
 		enum FontRenderer{
 			RENDER_WITH_OF_BITMAP_FONT,
 			RENDER_WITH_OFXFONTSTASH,
-			RENDER_WITH_OFXFONTSTASH2
+			RENDER_WITH_OFXFONTSTASH2,
+			RENDER_WITH_OFXSLUG
 		};
 
 		FontRenderer							fontRenderer = RENDER_WITH_OF_BITMAP_FONT;
@@ -394,7 +404,13 @@ class ofxTimeMeasurements {
 		float									fontSize2;
 		#endif
 
-		float									charW; //to draw text flexibly with bitmap / fontstash
+		#ifdef USE_OFX_SLUG
+		ofxSlug slugFont;
+		ofxSlug::Style slugStyle;
+		std::vector<ofxSlug::PositionedLine> slugLines;
+		#endif
+
+		float									charW;
 		float									charH;
 
 		bool									drawAuto;

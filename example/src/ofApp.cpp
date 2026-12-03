@@ -3,39 +3,6 @@
 
 void ofApp::setup(){
 
-
-	MinimalTree t;
-	MinimalTree::Node * root = t.setup("root");
-
-	MinimalTree::Node * a = root->addChildren("a");
-	MinimalTree::Node * b = root->addChildren("b");
-	a->addChildren("aa");
-	a->addChildren("ab");
-
-	auto ba = b->addChildren("ba");
-	auto bb = b->addChildren("bb");
-	auto bc = b->addChildren("bc");
-
-	auto bac = ba->addChildren("bac");
-
-	std::vector<std::pair<MinimalTree::Node*, int>> allData1;
-	root->getAllData(allData1);
-
-	string list1;
-	for(auto & l : allData1){
-		list1 += l.first->getData() + ", ";
-	}
-	ofLogNotice() << "allData1:" << list1;
-
-	auto findRes = t.find("bac");
-
-	string fullPath;
-	while(findRes->getParent()){
-		fullPath = findRes->getData() + "/" + fullPath;
-		findRes = findRes->getParent();
-	}
-	ofLogNotice() << "fullPath: " << fullPath;
-
 	ofBackground(22);
 
 	//specify where the widget is to be drawn
@@ -51,11 +18,12 @@ void ofApp::setup(){
 	//customize color
 	//TIME_SAMPLE_GET_INSTANCE()->setHighlightColor(ofColor::yellow);
 
-	//TIME_SAMPLE_GET_INSTANCE()->drawUiWithFontStash("fonts/UbuntuMono-R.ttf");
-	//TIME_SAMPLE_GET_INSTANCE()->drawUiWithFontStash2("fonts/UbuntuMono-R.ttf");
+	//TIME_SAMPLE_GET_INSTANCE()->drawUiWithFontStash("fonts/VeraMono.ttf");
+	//TIME_SAMPLE_GET_INSTANCE()->drawUiWithFontStash2("fonts/VeraMono.ttf");
+	#ifdef USE_OFX_SLUG
+		TIME_SAMPLE_GET_INSTANCE()->drawUiWithSlug("fonts/VeraMono.ttf");
+	#endif
 	startThread();
-
-
 }
 
 
@@ -136,7 +104,7 @@ void ofApp::draw(){
 	TS_START("draw dots") ///////////////////////////////  START MEASURING ///
 		for(int i = 0; i < ofGetMouseX() * 5; i++){
 			ofSetColor( ofRandom(96) );
-			ofRect( ofRandom( ofGetWidth()), ofRandom( ofGetHeight()), 4, 4);
+			ofDrawRectangle( ofRandom( ofGetWidth()), ofRandom( ofGetHeight()), 4, 4);
 		}
 	TS_STOP("draw dots"); ///////////////////////////////  STOP MEASURING  ///
 	TSGL_STOP("drawDotsGL");

@@ -9,6 +9,8 @@ int main( ){
 
 	#ifdef TARGET_OPENGLES
 		settings.setGLESVersion(2); 
+	#elif defined(USE_OFX_SLUG)
+		settings.setGLVersion(3, 3);
 	#else
 		#ifdef NANOVG_GL2_IMPLEMENTATION
 		settings.setGLVersion(2, 1);  // Fixed pipeline

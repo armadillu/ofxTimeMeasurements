@@ -1043,9 +1043,7 @@ void ofxTimeMeasurements::draw(int x, int y) {
 	for(size_t i = 0; i < plotsToDraw.size(); i++){
 		if(allPlotsTogether){
 			ofSetColor(plotsToDraw[i]->getColor());
-			deque<float>& vals = plotsToDraw[i]->getValues();
-			float val = 0.0f;
-			if(!vals.empty()) val = vals.back();
+			float val = plotsToDraw[i]->getLatestValue();
 			string msg = plotsToDraw[i]->getVariableName() + " " + ofToString(val, 2);
 			drawString(msg,
 					   canvasW - charW * (msg.size() + 0.75 ),

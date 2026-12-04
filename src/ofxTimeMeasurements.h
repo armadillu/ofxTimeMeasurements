@@ -229,6 +229,7 @@ class ofxTimeMeasurements {
 			double avgDuration;
 			bool measuring;
 			bool error;
+			bool warnedAboutDrawParent = false;
 			bool updatedLastFrame;
 			bool ifClause; //is this measurement under an if() clause or not? (TS_START vs TS_START_NIF)
 			bool accumulating; //start stop doesnt reset the timing, unless you call stop with accum=true

@@ -8,6 +8,7 @@
 #ifndef Tree_hpp
 #define Tree_hpp
 
+#include <memory>
 #include <stdio.h>
 #include <string>
 #include <vector>
@@ -26,6 +27,10 @@ public:
 	public:
 
 		Node(const TREE_DATA_TYPE & d);
+		~Node();
+		Node(const Node &) = delete;
+		Node & operator=(const Node &) = delete;
+
 		const TREE_DATA_TYPE & getData();
 
 		Node* addChildren(const TREE_DATA_TYPE & d);
@@ -50,7 +55,7 @@ public:
 		Node(const TREE_DATA_TYPE & d, Node* parent);
 
 		Node* parent = nullptr;
-		std::vector<Node*> children;
+		std::vector<Node*> children; // Owned by this node.
 		TREE_DATA_TYPE data;
 
 		void walkAndStore(std::vector<std::pair<Node*, int>> & data, bool isRoot = true) const;
@@ -59,13 +64,14 @@ public:
 	////////////////////////////////////////////////////////////////////////////////////////////////////
 
 	Node* getRoot();
+	// Replaces the tree and invalidates pointers into the previous tree.
 	Node* setup(const TREE_DATA_TYPE & d);
 	Node* find(const TREE_DATA_TYPE & d);
 
 
 protected:
 
-	Node* root = nullptr;
+	std::unique_ptr<Node> root;
 
 };
 

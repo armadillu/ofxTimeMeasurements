@@ -21,14 +21,20 @@ MinimalTree::Node::Node(const TREE_DATA_TYPE & d, MinimalTree::Node* parent){
 	this->parent = parent;
 }
 
+MinimalTree::Node::~Node(){
+	for (auto * child : children){
+		delete child;
+	}
+}
+
 const TREE_DATA_TYPE & MinimalTree::Node::getData(){
 	return data;
 }
 
 MinimalTree::Node* MinimalTree::Node::addChildren(const TREE_DATA_TYPE & d){
-	MinimalTree::Node * n = new MinimalTree::Node(d, this);
-	children.push_back(n);
-	return n;
+	std::unique_ptr<Node> child(new Node(d, this));
+	children.push_back(child.get());
+	return child.release();
 }
 
 
@@ -122,13 +128,13 @@ void MinimalTree::Node::walkAndStore(std::vector<std::pair<Node*, int>> & data, 
 ///////////////////////////////////////////////////////////////////
 
 MinimalTree::Node* MinimalTree::setup(const TREE_DATA_TYPE & d){
-	root = new Node(d);
-	return root;
+	root.reset(new Node(d));
+	return root.get();
 }
 
 
 MinimalTree::Node* MinimalTree::getRoot(){
-	return root;
+	return root.get();
 }
 
 MinimalTree::Node* MinimalTree::find(const TREE_DATA_TYPE & d){

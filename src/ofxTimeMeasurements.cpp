@@ -447,6 +447,7 @@ bool ofxTimeMeasurements::startMeasuring(const string & ID, bool accumulate, boo
 	//see if we had an actual measurement, or its a new one
 	unordered_map<string, TimeMeasurement*>::iterator tit = times.find(localID);
 	TimeMeasurement* t;
+	bool warnAboutDrawParent = false;
 
 	if(tit == times.end()){ //if it wasnt in the tree, append it
 		times[localID] = t = new TimeMeasurement();
@@ -462,8 +463,14 @@ bool ofxTimeMeasurements::startMeasuring(const string & ID, bool accumulate, boo
 		tinfo->tit = tinfo->tit->addChildren(localID);
 
 	}else{
+		t = tit->second;
 		MinimalTree::Node* temptit = tree->find(localID);
 		if(temptit){
+			if (bIsMainThread && !t->warnedAboutDrawParent && temptit != tinfo->tit &&
+					tinfo->tit->getData() == TIME_MEASUREMENTS_DRAW_KEY && temptit->getParent() == tree->getRoot()){
+				t->warnedAboutDrawParent = true;
+				warnAboutDrawParent = true;
+			}
 			tinfo->tit = temptit;
 		}else{
 			//cout << "gotcha!" << endl;
@@ -472,7 +479,6 @@ bool ofxTimeMeasurements::startMeasuring(const string & ID, bool accumulate, boo
 			//so we re-add that ID for this thread and update the tree iterator
 			tinfo->tit = tinfo->tit->addChildren(localID);
 		}
-		t = tit->second;
 	}
 
 	t->key = localID;
@@ -492,6 +498,13 @@ bool ofxTimeMeasurements::startMeasuring(const string & ID, bool accumulate, boo
 
 	if(internalBenchmark){
 		wastedTimeThisFrame += t->microsecondsStart - wastedTime;
+	}
+
+	if (warnAboutDrawParent){
+		ofLogWarning("ofxTimeMeasurements") << "Starting timer \"" << localID
+			<< "\" inside draw() reuses a root-level timer and can unbalance the timing tree. "
+			<< "If your first timing call is in draw(), call TS_SETUP() from ofApp::setup(). "
+			<< "Use distinct timer names for samples in different scopes.";
 	}
 
 	return t->settings.enabled;

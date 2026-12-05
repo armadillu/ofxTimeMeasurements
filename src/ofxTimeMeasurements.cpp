@@ -1206,11 +1206,12 @@ void ofxTimeMeasurements::draw(int x, int y) {
 		ofSetColor(0);
 		ofDrawRectangle(x, offset + y - charH, totalW, charH);
 		ofSetColor(currentFrameNum%3 ? 255 : 64);
-		FontRenderer oldFontRenderer = fontRenderer;
-		fontRenderer = RENDER_WITH_OF_BITMAP_FONT;
+		const FontRenderer oldFontRenderer = fontRenderer;
+		if (fontRenderer != RENDER_WITH_OFXSLUG) fontRenderer = RENDER_WITH_OF_BITMAP_FONT;
 		drawString(" Meas: " + ofToString(wastedTimeAvg / 1000.f, 2) + "ms " +
 				   " Draw: " + ofToString(wastedTimeDrawingAvg / 1000.f, 2) + "ms ",
 				   x, offset + y - charH * 0.12);
+		endTextBatch();
 		fontRenderer = oldFontRenderer;
 	}
 

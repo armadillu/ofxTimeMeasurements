@@ -285,16 +285,15 @@ class ofxTimeMeasurements {
 			double							workerFrameDuration = 0.0;
 		};
 
-		bool startMeasurement(const std::string & ID, bool accumulate, bool ifClause, bool eventScope);
 		float stopMeasurement(const std::string & ID, bool accumulate, bool eventBoundary);
 
-		void _beforeSetup(ofEventArgs &d){startMeasurement(TIME_MEASUREMENTS_SETUP_KEY, false, false, true);};
+		void _beforeSetup(ofEventArgs &d){startMeasuring(TIME_MEASUREMENTS_SETUP_KEY, false, false);};
 		void _afterSetup(ofEventArgs &d){stopMeasurement(TIME_MEASUREMENTS_SETUP_KEY, false, true);};
-		void _beforeUpdate(ofEventArgs &d){startMeasurement(TIME_MEASUREMENTS_UPDATE_KEY, false, false, true);};
+		void _beforeUpdate(ofEventArgs &d){startMeasuring(TIME_MEASUREMENTS_UPDATE_KEY, false, false);};
 		void _afterUpdate(ofEventArgs &d){stopMeasurement(TIME_MEASUREMENTS_UPDATE_KEY, false, true);};
-		void _beforeDraw(ofEventArgs &d){startMeasurement(TIME_MEASUREMENTS_DRAW_KEY, false, false, true);};
+		void _beforeDraw(ofEventArgs &d){startMeasuring(TIME_MEASUREMENTS_DRAW_KEY, false, false);};
 		void _afterDraw(ofEventArgs &d);
-		void _beforeKeyPressed(ofKeyEventArgs &d){startMeasurement(TIME_MEASUREMENTS_KEYPRESSED_KEY, false, false, true);};
+		void _beforeKeyPressed(ofKeyEventArgs &d){startMeasuring(TIME_MEASUREMENTS_KEYPRESSED_KEY, false, false);};
 		void _afterKeyPressed(ofKeyEventArgs &d){stopMeasurement(TIME_MEASUREMENTS_KEYPRESSED_KEY, false, true);};
 	
 //		void _beforeKeyReleased(ofKeyEventArgs &d){startMeasuring(TIME_MEASUREMENTS_KEYRELEASED_KEY, false);};

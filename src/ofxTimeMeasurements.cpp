@@ -134,7 +134,7 @@ ofxTimeMeasurements::ofxTimeMeasurements(){
 	addEventHooks();
 
 	//
-	startMeasurement(TIME_MEASUREMENTS_UPDATE_KEY, false, false, true);
+	startMeasuring(TIME_MEASUREMENTS_UPDATE_KEY, false, false);
 	stopMeasuring(TIME_MEASUREMENTS_UPDATE_KEY, false);
 }
 
@@ -384,11 +384,6 @@ void ofxTimeMeasurements::stopMeasuringGL(const string & name){
 
 
 bool ofxTimeMeasurements::startMeasuring(const string & ID, bool accumulate, bool ifClause){
-	return startMeasurement(ID, accumulate, ifClause, false);
-}
-
-
-bool ofxTimeMeasurements::startMeasurement(const string & ID, bool accumulate, bool ifClause, bool eventScope){
 	if(!enabled) return true;
 
 	uint64_t wastedTime;
@@ -443,9 +438,9 @@ bool ofxTimeMeasurements::startMeasurement(const string & ID, bool accumulate, b
 	auto & info = threadIt->second;
 	auto entry = info.timings.find(ID);
 	if(entry == info.timings.end()){
-		// Redraws can run inside another callback. Keep automatic rows independent of the call stack.
-		const bool rootScope = eventScope || info.activeTimings.empty();
 		const string key = info.keyPrefix + ID;
+		// Redraws can run inside another callback. Keep automatic rows independent of the call stack.
+		const bool rootScope = isAutomaticTiming(key) || info.activeTimings.empty();
 		auto stored = times.find(key);
 		TimeMeasurement * measurement;
 		if(stored == times.end()){
@@ -463,7 +458,7 @@ bool ofxTimeMeasurements::startMeasurement(const string & ID, bool accumulate, b
 			measurement = stored->second;
 		}
 		auto * parent = rootScope ? info.tree.getRoot() : info.activeTimings.back().entry->second.node;
-		auto * node = eventScope && ID == TIME_MEASUREMENTS_SETUP_KEY
+		auto * node = key == TIME_MEASUREMENTS_SETUP_KEY
 			? parent->prependChild(key) : parent->addChildren(key);
 		entry = info.timings.emplace(ID, ThreadInfo::Timing{measurement, node}).first;
 	}

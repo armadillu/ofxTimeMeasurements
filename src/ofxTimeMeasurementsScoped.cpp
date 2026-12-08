@@ -9,16 +9,15 @@
 
 #include "ofxTimeMeasurements.h"
 #include "ofxTimeMeasurementsMacros.h"
+#include <utility>
 
-ofxTimeMeasurementsScoped::ofxTimeMeasurementsScoped(std::string key, bool acc) {
-
-	this->key = key;
-	this->acc = acc;
+ofxTimeMeasurementsScoped::ofxTimeMeasurementsScoped(std::string key, bool acc)
+: acc(acc), key(std::move(key)) {
 
 	if(acc) {
-		TS_START_ACC_NIF(key);
+		TS_START_ACC_NIF(this->key);
 	} else {
-		TS_START_NIF(key);
+		TS_START_NIF(this->key);
 	}
 }
 

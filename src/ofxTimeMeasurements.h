@@ -222,24 +222,27 @@ class ofxTimeMeasurements {
 		typedef std::thread::id ThreadId;
 
 		struct TimeMeasurement{
-			uint64_t microsecondsStart;
-			uint64_t microsecondsStop;
-			uint64_t microsecondsAccum;
+			uint64_t nanosecondsStart = 0;
+			uint64_t accumulatedNanoseconds = 0;
 			uint64_t duration;
 			double avgDuration;
-			bool measuring;
-			bool error;
-			bool warnedAboutDrawParent = false;
-			bool updatedLastFrame;
+			double displayedAccumulatedNanoseconds = 0.0;
+			bool measuring = false;
+			bool detachedFromEvent = false;
+			bool canceledByDisable = false;
+			bool error = false;
+			bool updatedLastFrame = false;
 			bool ifClause; //is this measurement under an if() clause or not? (TS_START vs TS_START_NIF)
-			bool accumulating; //start stop doesnt reset the timing, unless you call stop with accum=true
-			int numAccumulations;
-			int frame; //used to compare start-stop calls frame, and see if its an across-frames measurement
-			bool acrossFrames;
+			bool accumulating;
+			int numAccumulations = 0;
+			int displayedAccumulations = 0;
 			std::string key;
 			ThreadId thread;
 			float life;
 			bool isGL; //this is a GL measurement, some behaviors don't apply
+			#ifndef TARGET_OPENGLES
+			bool ranTopLevelGL = false;
+			#endif
 			TimeMeasurementSettings settings;
 
 			TimeMeasurement();
@@ -261,24 +264,38 @@ class ofxTimeMeasurements {
 		};
 
 		struct ThreadInfo{
-			//core::tree<std::string>::iterator		tit; //tree iterator, to keep track of which node are we measuring now
-			//core::tree<std::string>				tree;
+			struct Timing{
+				TimeMeasurement * measurement;
+				MinimalTree::Node * node;
+			};
+			using TimingIndex = std::unordered_map<std::string, Timing>;
+			struct ActiveTiming{
+				const TimingIndex::value_type * entry;
+				bool started;
+			};
 
-			MinimalTree 									tree;
-			MinimalTree::Node*	 							tit;
-
+			MinimalTree 					tree;
 			ofColor							color;
 			int								order;
+			std::string						keyPrefix;
+			TimingIndex						timings;
+			std::vector<ActiveTiming> activeTimings;
+			TimeMeasurement *				workerTiming = nullptr;
+			uint64_t						workerNanosecondsThisFrame = 0;
+			double							workerFrameDuration = 0.0;
 		};
 
-		void _beforeSetup(ofEventArgs &d){startMeasuring(TIME_MEASUREMENTS_SETUP_KEY, false);};
-		void _afterSetup(ofEventArgs &d){stopMeasuring(TIME_MEASUREMENTS_SETUP_KEY, false);};
-		void _beforeUpdate(ofEventArgs &d){startMeasuring(TIME_MEASUREMENTS_UPDATE_KEY, false);};
-		void _afterUpdate(ofEventArgs &d){stopMeasuring(TIME_MEASUREMENTS_UPDATE_KEY, false);};
-		void _beforeDraw(ofEventArgs &d){startMeasuring(TIME_MEASUREMENTS_DRAW_KEY, false);};
+		bool startMeasurement(const std::string & ID, bool accumulate, bool ifClause, bool eventScope);
+		float stopMeasurement(const std::string & ID, bool accumulate, bool eventBoundary);
+
+		void _beforeSetup(ofEventArgs &d){startMeasurement(TIME_MEASUREMENTS_SETUP_KEY, false, false, true);};
+		void _afterSetup(ofEventArgs &d){stopMeasurement(TIME_MEASUREMENTS_SETUP_KEY, false, true);};
+		void _beforeUpdate(ofEventArgs &d){startMeasurement(TIME_MEASUREMENTS_UPDATE_KEY, false, false, true);};
+		void _afterUpdate(ofEventArgs &d){stopMeasurement(TIME_MEASUREMENTS_UPDATE_KEY, false, true);};
+		void _beforeDraw(ofEventArgs &d){startMeasurement(TIME_MEASUREMENTS_DRAW_KEY, false, false, true);};
 		void _afterDraw(ofEventArgs &d);
-		void _beforeKeyPressed(ofKeyEventArgs &d){startMeasuring(TIME_MEASUREMENTS_KEYPRESSED_KEY, false);};
-		void _afterKeyPressed(ofKeyEventArgs &d){stopMeasuring(TIME_MEASUREMENTS_KEYPRESSED_KEY, false);};
+		void _beforeKeyPressed(ofKeyEventArgs &d){startMeasurement(TIME_MEASUREMENTS_KEYPRESSED_KEY, false, false, true);};
+		void _afterKeyPressed(ofKeyEventArgs &d){stopMeasurement(TIME_MEASUREMENTS_KEYPRESSED_KEY, false, true);};
 	
 //		void _beforeKeyReleased(ofKeyEventArgs &d){startMeasuring(TIME_MEASUREMENTS_KEYRELEASED_KEY, false);};
 //		void _afterKeyReleased(ofKeyEventArgs &d){stopMeasuring(TIME_MEASUREMENTS_KEYRELEASED_KEY, false);};
@@ -294,7 +311,7 @@ class ofxTimeMeasurements {
 		void loadSettings();
 		void saveSettings();
 
-		std::string formatTime(uint64_t microSeconds, int precision);
+		std::string formatTime(double nanoseconds, int precision);
 		std::string getTimeStringForTM(TimeMeasurement* tm);
 		float getPctForTM(TimeMeasurement* tm);
 		void drawString(const std::string & text, const float & x, const float & y);
@@ -327,6 +344,7 @@ class ofxTimeMeasurements {
 		}
 
 		std::vector<PrintedLine>						drawLines; //what's drawn line by line
+		ofMesh											widgetMesh;
 
 		double									timeAveragePercent;
 		bool									averaging;
@@ -353,6 +371,7 @@ class ofxTimeMeasurements {
 		int										numThreads;
 
 		std::string									selection;
+		std::string									cantDisableSelection;
 		int										numVisible;
 
 		unsigned int							enableKey; //the whole addon
@@ -418,6 +437,7 @@ class ofxTimeMeasurements {
 		unsigned char							dimColorA;
 
 		uint64_t								currentFrameNum;
+		uint64_t								previousFrameTime = 0;
 
 		//internal performance testing
 		bool									internalBenchmark;
@@ -431,6 +451,7 @@ class ofxTimeMeasurements {
 		std::unordered_map<std::string, GL_Measurement*>	glTimes;
 		std::vector<std::pair<std::string, bool>> measuringGlStack;
 		const std::string 							glPrefix = "GL_";
+		double									glFrameDuration = 0.0;
 		bool glMeasurementMode = false;
 		int threadIDGL = -1;
 		void									updateGLMeasurements();

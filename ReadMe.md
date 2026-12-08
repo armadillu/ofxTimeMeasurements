@@ -1,8 +1,5 @@
 # ofxTimeMeasurements
 
-[![Build Status](https://travis-ci.org/armadillu/ofxTimeMeasurements.svg?branch=master)](https://travis-ci.org/armadillu/ofxTimeMeasurements)
-[![Build status](https://ci.appveyor.com/api/projects/status/0cne779u0mdp8mvp/branch/master?svg=true)](https://ci.appveyor.com/project/armadillu/ofxremoteui/branch/master)
-
 Simple OpenFrameworks addon to easily measure execution times across any sections of your code.
 
 ![ofxTimeMeasurements anim](https://www.dropbox.com/s/y6nsin52sugpmms/ofxTimeMeasurementsAnim.gif?dl=1)
@@ -59,6 +56,8 @@ for(int i = 0; i < 10; i++){
 }
 ```
 If we were to use TS_START/STOP on the example above, ofxTimeMeasurements would only report the time spent on the last iteration of the for loop. By using TS_START_ACC / TS_STOP_ACC, it accumulates the time spent on each iteration of the loop, reporting the total time spent.
+
+With averaging enabled, each completed frame total is blended with the previous total after its raw samples have been summed.
 
 
 ### 3.3 "No If" Mode (_NIF)
@@ -126,11 +125,13 @@ ofxTimeMeasurements responds to a few pre-defined keyboard commands:
 
 *	OF_KEY_PAGE_DOWN to toggle all time measuring, and the drawing of the widget
 *	'A' to toggle time sample averaging.
-* 	'T' when widget is visible (enabled) to get into interactive mode.
+* 	'T' when widget is visible (enabled) to get into interactive mode. The selection highlight blinks at 30 Hz based on elapsed time.
+*  ',', and '.' shift timing display resolution left and right.
 * 	When in interactive mode, a "KEYBOARD COMMANDS" list is shown : basically on-screen instructions.
  	![](https://farm1.staticflickr.com/473/20007668446_d428e77cdf_o_d.png)
+ 	
 
- Up / Down keys to select, Left / Right keys to expand/collapse the time measurements tree.
+ Up / Down keys to select, Left / Right keys to expand/collapse the time measurements tree. Press Return to disable the selected measurement (and its code section). Pressing Return on an automatic timer shows **CAN'T DISABLE!**. Press Return again or move to another row to restore the timing display.
 
 
 ## 5. RANDOM NOTES
@@ -150,7 +151,7 @@ TIME_SAMPLE_DISABLE_AVERAGE();  //disable time sample averaging
 
 #### 5.3 COLORS / THREADS
 
-The ofxTimeMeasurements widget can show measurements in different colored sections. The first section will always represent times measured in the main thread. Following sections show times measured other threads. ofxTimeMeasurements keeps a collapsable tree per each thread.
+The ofxTimeMeasurements widget can show measurements in different colored sections. The first section will always represent times measured in the main thread. Following sections show times measured other threads. ofxTimeMeasurements keeps a collapsable tree per each thread. The thread name will be used in the header, if the thread is given one.
 
 ![](https://farm1.staticflickr.com/298/20034358155_b4a49742b7_o_d.png)
 
@@ -164,6 +165,8 @@ Most key commands and ui colors are customizable, you only need to get a hold of
 TIME_SAMPLE_GET_INSTANCE()->setUIActivationKey('T');
 TIME_SAMPLE_GET_INSTANCE()->setHighlightColor(ofColor::red);
 ```
+
+Look through the header for more customization options.
 
 #### 5.5 MEASURING setup()
 If you want the setup() call to be automatically measured, you need to at least call once ofxTimeMeasurements in your main.cpp, just before the ofRunApp() line. This is so that the ofxTimeMeasurements instance is allocated before setup() is called. Make sure you call it after ofSetupOpenGL() otherwise it might not be able to find its settings file, because ofToDataPath might not be set yet.
@@ -182,8 +185,12 @@ in OF v09, you need to call ```TIME_SAMPLE_ADD_SETUP_HOOKS()``` in your main()
 #### 5.6 PERCENTAGES
 The bars shown besides the ms counts represent how much of a full frame that code section takes. For example; on a 60fps app, if a code section takes 16.6ms, the bar will take the whole width.
 
+The **Main Thread** header shows the combined `update()` and `draw()` time as a share of the target frame budget. Each worker thread header shows the time spent in its measured top-level scopes during the frame, using the same budget. Nested scopes count through their outer scope, and a scope spanning multiple frames contributes its elapsed time to each frame.
+
+Once a GPU timing is available, the orange **OpenGL** header shows the measured share of the target frame budget. It sums the latest displayed timings for enabled, non-overlapping GL scopes that ran in the current frame.
+
 #### 5.7 TIMING RESOLUTION
-You can increase the resolution/accuracy of the time measurements by using [ofxMSATimer](https://github.com/obviousjim/ofxMSATimer). This is recommended on Windows, as the default OF timer resolution is not very high on that platform. To use ofxMSATimer you need to add the ofxMSATimer to the project, and define USE_MSA_TIMER in your project Pre-Processor macros. **This is not necessary anymore, OF uses an accurate timer without having to use ofxMSATimer.***
+The addon keeps timing samples in nanoseconds using a monotonic clock. The timer's actual resolution depends on the platform. Duration getters and the overlay still report milliseconds for short timings. Use `TIME_SAMPLE_SET_PRECISION(4)` to display four decimal places in the overlay.
 
 #### 5.8 USING ofxHistoryPlot
 

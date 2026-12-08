@@ -59,13 +59,19 @@ void ofApp::update(){
 	TS_STOP("nested measurement1");
 
 
-	if (ofGetFrameNum()%60 == 1){
+	#ifndef TIME_MEASUREMENTS_DISABLED
+	// Window refreshes can draw a frame without calling update().
+	crossFrameUpdate = (crossFrameUpdate + 1) % 60;
+	if (!TIME_SAMPLE_GET_ENABLED()){
+		crossFrameSampleActive = false;
+	}else if (crossFrameUpdate == 1){
 		TS_START_NIF("sample across frames");
-	}
-
-	if (ofGetFrameNum()%60 == 3){
+		crossFrameSampleActive = true;
+	}else if (crossFrameUpdate == 3 && crossFrameSampleActive){
 		TS_STOP_NIF("sample across frames");
+		crossFrameSampleActive = false;
 	}
+	#endif
 
 	if (ofGetFrameNum()%600 == 30 || ofGetFrameNum() == 1){
 		TS_START("some uncommon method")

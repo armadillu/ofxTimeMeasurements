@@ -30,4 +30,8 @@ class ofApp : public ofBaseApp,  ofThread{
 
 		void threadedFunction();
 		vector<MyThread*> myThreads;
+
+	private:
+		int crossFrameUpdate = 0;
+		bool crossFrameSampleActive = false;
 };

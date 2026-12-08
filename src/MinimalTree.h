@@ -34,6 +34,7 @@ public:
 		const TREE_DATA_TYPE & getData();
 
 		Node* addChildren(const TREE_DATA_TYPE & d);
+		Node* prependChild(const TREE_DATA_TYPE & d);
 		Node* addSibling(const TREE_DATA_TYPE & d);
 
 		Node * getParent() const;

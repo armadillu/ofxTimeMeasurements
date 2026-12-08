@@ -37,6 +37,12 @@ MinimalTree::Node* MinimalTree::Node::addChildren(const TREE_DATA_TYPE & d){
 	return child.release();
 }
 
+MinimalTree::Node* MinimalTree::Node::prependChild(const TREE_DATA_TYPE & d){
+	auto * child = addChildren(d);
+	std::rotate(children.begin(), children.end() - 1, children.end());
+	return child;
+}
+
 
 MinimalTree::Node* MinimalTree::Node::addSibling(const TREE_DATA_TYPE & d){
 	if(this->parent){

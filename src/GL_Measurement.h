@@ -86,15 +86,14 @@ public:
 				}else{
 					glGetQueryObjectui64vEXT(queryID[0], GL_QUERY_RESULT, &measurementResult);
 				}
-				this->measurementResult = measurementResult * 0.000001; //convert to msec
-			}else{
-				ofLogError("ofxTimeMeasurements") << "GL measurement not ready yet!";
+				this->measurementResult = measurementResult;
 			}
 		}
 	}
 
 	bool isMeasurementReady(){return state == RESULT_READY;}
-	double getMeasurement(){return measurementResult;}
+	double getMeasurement(){return measurementResult * 0.000001;} // milliseconds
+	uint64_t getMeasurementNanoseconds(){return measurementResult;}
 	void acknowledgeMeasurement(){ state = INITED;} // after you successfully read the measurement, ack it
 												//so that the timer can be started again.
 
@@ -126,8 +125,8 @@ protected:
 		RESULT_READY
 	};
 
-	int measuredFrame;
-	double measurementResult = 0.0; //msec
+	uint64_t measuredFrame;
+	uint64_t measurementResult = 0; // nanoseconds
 	State state = UNINITED;
 	Backend backend = UNSUPPORTED;
 	GLuint queryID[2];

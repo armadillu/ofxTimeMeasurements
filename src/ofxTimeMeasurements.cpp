@@ -327,57 +327,59 @@ void ofxTimeMeasurements::setHighlightColor(ofColor c){
 }
 
 #ifndef TARGET_OPENGLES
-bool ofxTimeMeasurements::startMeasuringGL(const string & name){
+thread_local bool ofxTimeMeasurements::glMeasurementMode = false;
 
+bool ofxTimeMeasurements::startMeasuringGL(const string & name){
 	if (!enabled) return true;
 
-	string glName = glPrefix + name;
-	GL_Measurement * m;
-	auto it = glTimes.find(glName);
-	if (it == glTimes.end()){
-		m = new GL_Measurement();
-		m->init();
-		glTimes[glName] = m;
+	auto it = glTimes.find(name);
+	if(it == glTimes.end()){
+		it = glTimes.emplace(std::piecewise_construct, std::forward_as_tuple(name), std::tuple<>()).first;
+		it->second.query.init();
+		const string key = glPrefix + name;
 		glMeasurementMode = true;
-		TS_START_NIF(glName);
-		TS_STOP_NIF(glName);
+		TS_START_NIF(key);
+		TS_STOP_NIF(key);
 		glMeasurementMode = false;
-	}else{
-		m = it->second;
+		ofScopedLock lock(mutex);
+		auto * tm = times.at(key);
+		it->second.measurement = tm;
+		tm->duration = 0;
+		tm->avgDuration = 0;
+		tm->isGL = true;
+		tm->ifClause = true;
+		tm->updatedLastFrame = false;
 	}
-	TimeMeasurement * tm = times[glName];
+	auto & query = it->second.query;
+	const bool sectionEnabled = it->second.measurement->settings.enabled;
 	bool started = false;
-	bool nested = !measuringGlStack.empty();
-	if (nested && !m->supportsNesting()){
+	if(!measuringGlStack.empty() && !query.supportsNesting()){
 		ofLogError("ofxTimeMeasurements") << "Can't startMeasuringGL()! You can't have nested GL measurements : " << name;
-	}else if (tm->settings.enabled && m->canStartMeasuring()){
-		m->start();
-		started = true;
+	}else if(sectionEnabled){
+		const auto result = query.start(ofGetFrameNum(), glSampleInterval);
+		started = result == GL_Measurement::StartResult::Started;
+		if(result == GL_Measurement::StartResult::Full && ++droppedGLSamples == 1){
+			ofLogWarning("ofxTimeMeasurements") << "GPU query queue full for " << name
+				<< ". Skipping samples without waiting. Increase setGLSampleInterval() if this persists.";
+		}
 	}
-	measuringGlStack.emplace_back(glName, started);
-	return tm->settings.enabled;
+	// Map entries remain stable when registering a new name inside this scope.
+	measuringGlStack.push_back({&*it, started});
+	return sectionEnabled;
 }
 
 void ofxTimeMeasurements::stopMeasuringGL(const string & name){
-
-	if (!enabled) return;
-
-	string glName = glPrefix + name;
-	if (measuringGlStack.empty() || measuringGlStack.back().first != glName){
+	if(!enabled) return;
+	if(measuringGlStack.empty() || measuringGlStack.back().entry->first != name){
 		ofLogError("ofxTimeMeasurements") << "Can't stopMeasuringGL()! Measurements must stop in reverse start order : " << name;
 		return;
 	}
-	bool started = measuringGlStack.back().second;
+	const auto active = measuringGlStack.back();
 	measuringGlStack.pop_back();
-	if (started){
-		glTimes.at(glName)->stop();
-	}
-	if (measuringGlStack.empty()){
-		TimeMeasurement* tm = times.at(glName);
-		if (tm->settings.enabled){
-			// A scope can run while its previous GPU query is still pending.
-			tm->ranTopLevelGL = true;
-		}
+	auto & timing = active.entry->second;
+	if(active.started) timing.query.stop();
+	if(measuringGlStack.empty() && timing.measurement->settings.enabled){
+		timing.measurement->ranTopLevelGL = true;
 	}
 }
 #endif
@@ -652,43 +654,44 @@ void ofxTimeMeasurements::autoDraw(){
 }
 
 
-void ofxTimeMeasurements::updateLongestLabel(){
-
+void ofxTimeMeasurements::formatDrawLines(){
 	longestLabel = 0;
-	for(size_t i = 0; i < drawLines.size(); i++ ){
-
-		TimeMeasurement *t = drawLines[i].tm;
-		if (t){
-			if (t->settings.visible){ //kinda redundant ...
-				int len = drawLines[i].formattedKey.length();
-				if (len > longestLabel){
-					longestLabel = len;
-				}
-			}
+	for(auto & line : drawLines){
+		if(!line.tm){
+			line.formattedKey = "+ " + line.key;
+			if(line.headerPercent >= 0) line.time = ofToString(line.headerPercent, 1) + "%";
+			continue;
 		}
+		line.formattedKey.assign(line.depth, ' ');
+		line.formattedKey += line.hasChildren ? "+" : "-";
+		#ifndef TARGET_OPENGLES
+		line.formattedKey.append(line.key, line.isGL ? glPrefix.size() : 0);
+		#else
+		line.formattedKey += line.key;
+		#endif
+		if(line.isAccum) line.formattedKey += "[" + ofToString(line.count) + "]";
+		line.time = line.showCantDisable ? cantDisableLabel : getTimeString(line);
+		longestLabel = std::max(longestLabel, (int)line.formattedKey.size());
 	}
 }
 
 #ifndef TARGET_OPENGLES
 void ofxTimeMeasurements::updateGLMeasurements(){
 	for(auto & it : glTimes){
-		it.second->update();
-		TimeMeasurement * tm = times[it.first];
-		if (it.second->isMeasurementReady()){
-			it.second->acknowledgeMeasurement();
-			tm->duration = it.second->getMeasurementNanoseconds();
-			if (!freeze) {
-				if(!averaging){
-					tm->avgDuration = tm->duration;
+		auto & timing = it.second;
+		auto * tm = timing.measurement;
+		while(timing.query.readNext(currentFrameNum, tm->duration)){
+			if(!freeze){
+				if(averaging){
+					tm->avgDuration += (tm->duration - tm->avgDuration) * timeAveragePercent;
 				}else{
-					tm->avgDuration = (1.0f - timeAveragePercent) * tm->avgDuration + tm->duration * timeAveragePercent;
+					tm->avgDuration = tm->duration;
 				}
 			}
-			tm->isGL = true;
-			tm->life = 1.0;
+			tm->hasGLResult = true;
+			tm->updatedLastFrame = true;
 		}
-		tm->ifClause = true;
-		tm->updatedLastFrame = true;
+		tm->life = 1.0f;
 	}
 }
 #endif
@@ -737,17 +740,14 @@ void ofxTimeMeasurements::draw(int x, int y) {
 	double activeGLDuration = 0.0;
 	#endif
 
-	mutex.lock();
+	ofScopedLock lock(mutex);
 	const uint64_t frameTime = nowNanoseconds();
-
-	vector<TimeMeasurement*> toResetUpdatedLastFrameFlag;
 
 	//update time stuff, build draw lists
 	for( unordered_map<string,TimeMeasurement*>::iterator ii = times.begin(); ii != times.end(); ++ii ){
 		TimeMeasurement* t = ii->second;
-		string key = ii->first;
 		#ifndef TARGET_OPENGLES
-		if (t->isGL){
+		if (t->isGL && t->hasGLResult){
 			hasGLTimings = true;
 			if (t->settings.enabled && t->ranTopLevelGL){
 				activeGLDuration += t->avgDuration;
@@ -762,7 +762,6 @@ void ofxTimeMeasurements::draw(int x, int y) {
 				t->life *= deadThreadExtendedLifeDecSpeed; //decrease life very slowly
 			}
 		}
-		toResetUpdatedLastFrameFlag.push_back(t);
 	}
 
 	#ifndef TARGET_OPENGLES
@@ -802,17 +801,16 @@ void ofxTimeMeasurements::draw(int x, int y) {
 		const bool mainThread = isMainThread(thread);
 		double mainDuration = 0.0;
 		PrintedLine header;
-		header.formattedKey = "+ " + tree.getRoot()->getData();
 		header.color = tinfo.color;
 		header.lineBgColor = ofColor(header.color, dimColorA * 2); //header twice as alpha
 		header.key = tree.getRoot()->getData(); //key for selection, is thread name
 		#ifndef TARGET_OPENGLES
 		if (tinfo.order == threadIDGL && hasGLTimings){
-			header.time = ofToString(glFrameDuration * percentPerNanosecond, 1) + "%";
+			header.headerPercent = glFrameDuration * percentPerNanosecond;
 		}
 		#endif
 		const size_t headerIndex = drawLines.size();
-		drawLines.push_back(header); //add header to drawLines
+		drawLines.push_back(std::move(header)); //add header to drawLines
 
 		int numAlive = 0;
 		int numAdded = 0;
@@ -880,32 +878,24 @@ void ofxTimeMeasurements::draw(int x, int y) {
 						l.tm = t;
 						l.lineBgColor = ofColor(tinfo.color, dimColorA);
 
-						int depth = level;
-						for(int i = 0; i < depth; ++i) l.formattedKey += " ";
-
-						if (node->getNumChildren() == 0){
-							l.formattedKey += "-";
-						}else{
-							l.formattedKey += "+";
-						}
-						string keyStr;
-						if (!t->isGL){
-							keyStr = key;
-						}else{ //lets remove the GL_ prefiix on display
-							#ifndef TARGET_OPENGLES
-							keyStr = key.substr(glPrefix.size(), key.size() - glPrefix.size());
-							#endif
-						}
-						l.formattedKey += keyStr + string(t->accumulating ? "[" + ofToString(t->displayedAccumulations)+ "]" : "" );
-						const bool showCantDisable = menuActive && !cantDisableSelection.empty() && key == cantDisableSelection;
+						l.depth = level;
+						l.hasChildren = node->getNumChildren() != 0;
+						l.isGL = t->isGL;
 						l.isAccum = t->accumulating;
-						l.time = showCantDisable ? cantDisableLabel : getTimeStringForTM(t);
-						if(drawPercentageAsGraph && !showCantDisable){
-							l.percentGraph = getPctForTM(t);
+						l.count = t->displayedAccumulations;
+						l.error = t->error;
+						l.measuring = t->measuring;
+						l.enabled = t->settings.enabled;
+						l.ifClause = t->ifClause;
+						l.showCantDisable = menuActive && !cantDisableSelection.empty() && key == cantDisableSelection;
+						l.durationNs = l.isAccum ? t->displayedAccumulatedNanoseconds : t->avgDuration;
+						if(drawPercentageAsGraph && !l.showCantDisable && l.enabled && (t->updatedLastFrame || l.isGL)){
+							l.percentGraph = l.durationNs * percentPerNanosecond / 100.0;
 						}
+						if(l.measuring) l.durationNs = frameTime - t->nanosecondsStart;
 
 						l.color = tinfo.color * ((1.0 - idleTimeColorFadePercent) + idleTimeColorFadePercent * t->life);
-						if(showCantDisable){
+						if(l.showCantDisable){
 							l.color = disabledTextColor.getInverted();
 						}else if (!t->settings.enabled){
 							if(t->ifClause){
@@ -926,7 +916,7 @@ void ofxTimeMeasurements::draw(int x, int y) {
 							l.lineBgColor = ofColor(tinfo.color, dimColorA * 1.5);
 						}
 
-						drawLines.push_back(l);
+						drawLines.push_back(std::move(l));
 						numAdded++;
 					}
 
@@ -941,7 +931,7 @@ void ofxTimeMeasurements::draw(int x, int y) {
 		}
 
 		if(mainThread){
-			drawLines[headerIndex].time = ofToString(mainDuration * percentPerNanosecond, 1) + "%";
+			drawLines[headerIndex].headerPercent = mainDuration * percentPerNanosecond;
 		}else if(thread != ThreadId()){
 			uint64_t workerNanoseconds = tinfo.workerNanosecondsThisFrame;
 			if(tinfo.workerTiming){
@@ -959,7 +949,7 @@ void ofxTimeMeasurements::draw(int x, int y) {
 					tinfo.workerFrameDuration = workerNanoseconds;
 				}
 			}
-			drawLines[headerIndex].time = ofToString(tinfo.workerFrameDuration * percentPerNanosecond, 1) + "%";
+			drawLines[headerIndex].headerPercent = tinfo.workerFrameDuration * percentPerNanosecond;
 		}
 
 		#if defined(USE_OFX_HISTORYPLOT)
@@ -988,10 +978,12 @@ void ofxTimeMeasurements::draw(int x, int y) {
 		if (treeIt != threadInfo.end()) threadInfo.erase(treeIt);
 	}
 
+	for(auto & entry : times) entry.second->updatedLastFrame = false;
 	previousFrameTime = frameTime;
-	mutex.unlock();
+	lock.unlock();
 
-	updateLongestLabel();
+	// Worker threads can start the next sample while we format this frame's snapshot.
+	formatDrawLines();
 
 	//find headers
 	int tempMaxW = -1;
@@ -1003,7 +995,7 @@ void ofxTimeMeasurements::draw(int x, int y) {
 			for(int j = (int)drawLines[i].formattedKey.length(); j < longestLabel; j++){
 				drawLines[i].formattedKey += " ";
 			}
-			if (!drawLines[i].tm->error){
+			if (!drawLines[i].error){
 				drawLines[i].shouldDrawPctGraph = true;
 				drawLines[i].fullLine = drawLines[i].formattedKey + " " + drawLines[i].time;
 			}else{
@@ -1012,7 +1004,7 @@ void ofxTimeMeasurements::draw(int x, int y) {
 			}
 			int len = (int)drawLines[i].fullLine.length();
 			if(len > tempMaxW) tempMaxW = len;
-			if(drawLines[i].tm->measuring) drawLines[i].shouldDrawPctGraph = false;
+			if(drawLines[i].measuring) drawLines[i].shouldDrawPctGraph = false;
 		}else{ //its a header
 			drawLines[i].fullLine = drawLines[i].formattedKey;
 			drawLines[i].shouldDrawPctGraph = false;
@@ -1277,9 +1269,6 @@ void ofxTimeMeasurements::draw(int x, int y) {
 		fontRenderer = oldFontRenderer;
 	}
 
-	for(size_t i = 0; i < toResetUpdatedLastFrameFlag.size(); i++){
-		toResetUpdatedLastFrameFlag[i]->updatedLastFrame = false;
-	}
 	ofPopMatrix();
 	ofPopStyle();
 
@@ -1539,26 +1528,8 @@ string ofxTimeMeasurements::formatTime(double nanoseconds, int precision){
 	return ofToString(time,  precision) + timeUnit;
 }
 
-float ofxTimeMeasurements::getPctForTM(TimeMeasurement * tm){
-
-	if (!tm->settings.enabled){
-		return 0.0f;
-	}else{
-		float time;
-		if(!tm->updatedLastFrame) return 0.0f;
-		if(tm->accumulating){
-			time = tm->displayedAccumulatedNanoseconds / nanosecondsPerMillisecond;
-		}else{
-			time = tm->avgDuration / nanosecondsPerMillisecond;
-		}
-		return time / (1000.0f / desiredFrameRate);
-	}
-}
-
-string ofxTimeMeasurements::getTimeStringForTM(TimeMeasurement* tm) {
-
-	float time;
-	if (tm->measuring){
+string ofxTimeMeasurements::getTimeString(const PrintedLine & line){
+	if (line.measuring){
 		string anim;
 		switch ((int(currentFrameNum * 0.2f))%6) {
 			case 0: anim = "   "; break;
@@ -1569,57 +1540,22 @@ string ofxTimeMeasurements::getTimeStringForTM(TimeMeasurement* tm) {
 			case 5: anim = "  ."; break;
 		}
 		return string((currentFrameNum % 6 < 3 ) ? " >  " : "    ") +
-				formatTime( nowNanoseconds() - tm->nanosecondsStart, 1) +
+				formatTime(line.durationNs, 1) +
 				anim;
-	}else{
-
-		string timeString;
-		string percentStr;
-		static char percentChar[64];
-
-		if (!tm->settings.enabled){
-			if(tm->ifClause){
-				return "      DISABLED!";
-			}else{
-				return cantDisableLabel;
-			}
-		}else{
-
-			if(tm->accumulating){
-				timeString = formatTime(tm->displayedAccumulatedNanoseconds, msPrecision);
-				time = tm->displayedAccumulatedNanoseconds / nanosecondsPerMillisecond;
-			}else{
-				timeString = formatTime(tm->avgDuration, msPrecision);
-				time = tm->avgDuration / nanosecondsPerMillisecond;
-			}
-
-			int originalLen = (int)timeString.length();
-
-			int expectedLen = 8;
-			for(int i = 0; i < expectedLen - originalLen; i++){
-				timeString = " " + timeString;
-			}
-
-			if(!drawPercentageAsGraph){
-				float percent = 100.0f * time / (1000.0f / desiredFrameRate);
-				bool over = false;
-				if (percent > 100.0f){
-					percent = 100.0f;
-					over = true;
-				}
-
-				if (over){
-					sprintf(percentChar, int(currentFrameNum * 0.8)%5 < 3  ? " >100": "  100");
-				}else{
-					sprintf(percentChar, "% 5.1f", percent);
-				}
-				percentStr = string(percentChar) + "%";
-			}else{
-				percentStr = "       ";
-			}
-		}
-		return timeString + percentStr;
 	}
+	if(!line.enabled) return line.ifClause ? "      DISABLED!" : cantDisableLabel;
+
+	string timeString = formatTime(line.durationNs, msPrecision);
+	if(timeString.size() < 8) timeString.insert(0, 8 - timeString.size(), ' ');
+	if(drawPercentageAsGraph) return timeString + "       ";
+
+	const float percent = line.durationNs * desiredFrameRate / (10 * nanosecondsPerMillisecond);
+	if(percent > 100.0f){
+		return timeString + (int(currentFrameNum * 0.8)%5 < 3 ? " >100%" : "  100%");
+	}
+	char percentText[32];
+	snprintf(percentText, sizeof(percentText), "% 5.1f%%", percent);
+	return timeString + percentText;
 }
 
 
@@ -1700,6 +1636,10 @@ void ofxTimeMeasurements::saveSettings(){
 
 void ofxTimeMeasurements::_appExited(ofEventArgs &e){
 	if(savesSettingsOnExit) saveSettings();
+	#ifndef TARGET_OPENGLES
+	measuringGlStack.clear();
+	glTimes.clear();
+	#endif
 	#ifdef USE_OFX_SLUG
 	slugFont.clear();
 	if(fontRenderer == RENDER_WITH_OFXSLUG) drawUiWithBitmapFont();

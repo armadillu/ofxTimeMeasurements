@@ -121,6 +121,8 @@ class ofxTimeMeasurements {
 		#ifndef TARGET_OPENGLES
 		bool startMeasuringGL(const std::string & name);
 		void stopMeasuringGL(const std::string & name);
+		void setGLSampleInterval(unsigned frames){ glSampleInterval = frames ? frames : 1; }
+		uint64_t getDroppedGLSamples() const { return droppedGLSamples; }
 		#endif
 		// end GL
 
@@ -242,6 +244,7 @@ class ofxTimeMeasurements {
 			bool isGL; //this is a GL measurement, some behaviors don't apply
 			#ifndef TARGET_OPENGLES
 			bool ranTopLevelGL = false;
+			bool hasGLResult = false;
 			#endif
 			TimeMeasurementSettings settings;
 
@@ -253,7 +256,18 @@ class ofxTimeMeasurements {
 			std::string formattedKey;
 			std::string time;
 			std::string fullLine;
-			bool shouldDrawPctGraph;
+			bool shouldDrawPctGraph = false;
+			double durationNs = 0;
+			double headerPercent = -1;
+			int depth = 0;
+			int count = 0;
+			bool hasChildren = false;
+			bool measuring = false;
+			bool error = false;
+			bool enabled = false;
+			bool ifClause = false;
+			bool isGL = false;
+			bool showCantDisable = false;
 			bool isAccum;
 			ofColor color;
 			ofColor lineBgColor;
@@ -306,13 +320,12 @@ class ofxTimeMeasurements {
 
 		void autoDraw();
 		void collapseExpand(const string & sel, bool colapse);
-		void updateLongestLabel();
+		void formatDrawLines();
 		void loadSettings();
 		void saveSettings();
 
 		std::string formatTime(double nanoseconds, int precision);
-		std::string getTimeStringForTM(TimeMeasurement* tm);
-		float getPctForTM(TimeMeasurement* tm);
+		std::string getTimeString(const PrintedLine & line);
 		void drawString(const std::string & text, const float & x, const float & y);
 
 
@@ -447,11 +460,22 @@ class ofxTimeMeasurements {
 
 		/// GL measurements
 		#ifndef TARGET_OPENGLES
-		std::unordered_map<std::string, GL_Measurement*>	glTimes;
-		std::vector<std::pair<std::string, bool>> measuringGlStack;
+		struct GLTiming{
+			GL_Measurement query;
+			TimeMeasurement * measurement = nullptr;
+		};
+		using GLIndex = std::unordered_map<std::string, GLTiming>;
+		struct ActiveGLTiming{
+			GLIndex::value_type * entry;
+			bool started;
+		};
+		GLIndex glTimes;
+		std::vector<ActiveGLTiming> measuringGlStack;
+		unsigned glSampleInterval = 1;
+		uint64_t droppedGLSamples = 0;
 		const std::string 							glPrefix = "GL_";
 		double									glFrameDuration = 0.0;
-		bool glMeasurementMode = false;
+		static thread_local bool glMeasurementMode;
 		int threadIDGL = -1;
 		void									updateGLMeasurements();
 		#endif

@@ -99,7 +99,15 @@ TS(myMethod());
 
 This will NOT measure the time it takes the CPU to execute the code between the start() and stop() methods, but the time it takes the GPU to execute all the OpenGL instructions issued between start() and stop().  
 
-It does so by sending ```glBeginQuery(GL_TIME_ELAPSED_EXT)``` and ```glEndQuery(GL_TIME_ELAPSED_EXT)``` OpenGL commands, and retrieving the time it actually took to render by querying OpenGL after the rendering has happened. This method was chosen vs the ```GL_TIMESTAMP``` based, bc it seems to work with OpenGL 2.0, vs the ```GL_TIMESTAMP``` one requiring OpenGL 3.3.
+The addon uses paired `GL_TIMESTAMP` queries when the context provides timestamp bits. Otherwise it uses `GL_TIME_ELAPSED`. Each named timer reuses eight query slots. The overlay checks for completed results in order, starting five frames after a scope ends. If a result is still pending, the overlay retries on the next draw without blocking. The queue allows two extra frames for late results at one sample per frame. If all slots are busy, the addon skips the sample and still runs your drawing code.
+
+By default, the first eligible call per name is sampled every frame. Increase the interval to reduce instrumentation overhead. The interval is a minimum number of frames between samples of each name. Skipping frames intentionally does not count as a dropped sample.
+
+```c++
+auto * timings = ofxTimeMeasurements::instance();
+timings->setGLSampleInterval(3); // Sample at most every third frame. Use 1 for every frame.
+auto dropped = timings->getDroppedGLSamples(); // Total skips due to full queues since startup.
+```
 
 ![OpenGL Timings](https://farm1.staticflickr.com/576/32429675235_3844e560bf_o_d.png)
 
@@ -113,10 +121,10 @@ TSGL_STOP("FancyShader");
 
 
 ##### Some Caveats:
-* OpenGL timing measurements can't be nested, you can't start a measurement unless you stopped the previous one. It's still ok to measure several things each frame, but not nested.
+* Only timestamp queries support nesting. Use distinct names and stop in reverse order. Elapsed queries must run sequentially.
 * It's ok to nest/mix these within standard "CPU" measurements.
 * There's also "no if" version of this measurement, see 3.3 to learn more. TSGL_START_NIF() and TSGL_STOP_NIF().
-* Because the timings can only be known after the frame has been fully drawn, the timings appear 2-3 frames after measured.
+* Rows hold their last timing between results. Averages incorporate each completed sample. Plots advance once per overlay draw with fresh data.
 
 
 ## 4. KEYBOARD COMMANDS / INTERACTIVE MODE

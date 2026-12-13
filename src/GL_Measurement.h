@@ -45,92 +45,85 @@ public:
 			}
 			return;
 		}
-		glGenQueries(backend == CORE ? 2 : 1, queryID);
-		state = INITED;
+		glGenQueries(slotCount * queriesPerSlot(), queryID);
 	}
 
-	void start(){
-		if (backend == CORE){
-			glQueryCounter(queryID[0], GL_TIMESTAMP);
+	enum class StartResult { Started, Skipped, Full };
+
+	StartResult start(uint64_t frame, unsigned interval){
+		if(backend == UNSUPPORTED || measuring || (hasSample && frame - lastFrame < interval)) return StartResult::Skipped;
+		if(pending == slotCount) return StartResult::Full;
+		lastFrame = frame;
+		hasSample = true;
+		measuring = true;
+		const GLuint id = writeSlot()[0];
+		if(backend == CORE){
+			glQueryCounter(id, GL_TIMESTAMP);
 		}else{
-			glBeginQuery(GL_TIME_ELAPSED, queryID[0]);
+			glBeginQuery(GL_TIME_ELAPSED, id);
 		}
-		state = MEASURING;
+		return StartResult::Started;
 	}
 
 	void stop(){
-		if (backend == CORE){
-			glQueryCounter(queryID[1], GL_TIMESTAMP);
+		if(backend == CORE){
+			glQueryCounter(writeSlot()[1], GL_TIMESTAMP);
 		}else{
 			glEndQuery(GL_TIME_ELAPSED);
 		}
-		state = MEASURED;
-		measuredFrame = ofGetFrameNum();
+		frames[(head + pending) % slotCount] = ofGetFrameNum();
+		++pending;
+		measuring = false;
 	}
 
-	void update(){
-		if (state == MEASURED && ofGetFrameNum() - measuredFrame > 2 ){
-			GLint available = false;
-			glGetQueryObjectiv(queryID[backend == CORE ? 1 : 0], GL_QUERY_RESULT_AVAILABLE, &available);
-			if (available){
-				GLuint64 measurementResult;
-				state = RESULT_READY;
-				if (backend == CORE){
-					GLuint64 startTime = 0;
-					GLuint64 endTime = 0;
-					glGetQueryObjectui64v(queryID[0], GL_QUERY_RESULT, &startTime);
-					glGetQueryObjectui64v(queryID[1], GL_QUERY_RESULT, &endTime);
-					measurementResult = endTime >= startTime ? endTime - startTime : 0;
-				}else if (backend == CORE_ELAPSED){
-					glGetQueryObjectui64v(queryID[0], GL_QUERY_RESULT, &measurementResult);
-				}else{
-					glGetQueryObjectui64vEXT(queryID[0], GL_QUERY_RESULT, &measurementResult);
-				}
-				this->measurementResult = measurementResult;
-			}
+	// Poll in submission order. A busy GPU must never stall the render thread.
+	bool readNext(uint64_t frame, uint64_t & nanoseconds){
+		if(!pending || frame - frames[head] < readbackDelayFrames) return false;
+		const GLuint * ids = queryID + head * queriesPerSlot();
+		GLint available = GL_FALSE;
+		glGetQueryObjectiv(ids[queriesPerSlot() - 1], GL_QUERY_RESULT_AVAILABLE, &available);
+		if(!available) return false;
+
+		GLuint64 result = 0;
+		if(backend == CORE){
+			GLuint64 startTime = 0, endTime = 0;
+			glGetQueryObjectui64v(ids[0], GL_QUERY_RESULT, &startTime);
+			glGetQueryObjectui64v(ids[1], GL_QUERY_RESULT, &endTime);
+			result = endTime >= startTime ? endTime - startTime : 0;
+		}else if(backend == CORE_ELAPSED){
+			glGetQueryObjectui64v(ids[0], GL_QUERY_RESULT, &result);
+		}else{
+			glGetQueryObjectui64vEXT(ids[0], GL_QUERY_RESULT, &result);
 		}
+		nanoseconds = result;
+		head = (head + 1) % slotCount;
+		--pending;
+		return true;
 	}
 
-	bool isMeasurementReady(){return state == RESULT_READY;}
-	double getMeasurement(){return measurementResult * 0.000001;} // milliseconds
-	uint64_t getMeasurementNanoseconds(){return measurementResult;}
-	void acknowledgeMeasurement(){ state = INITED;} // after you successfully read the measurement, ack it
-												//so that the timer can be started again.
+	bool supportsNesting() const {return backend == CORE || backend == UNSUPPORTED;}
 
-
-	bool canStartMeasuring(){return state == INITED || state == RESULT_READY;}
-	bool canStopMeasuring(){return state == MEASURING;}
-	bool supportsNesting(){return backend == CORE || backend == UNSUPPORTED;}
-
+	GL_Measurement() = default;
+	GL_Measurement(const GL_Measurement &) = delete;
+	GL_Measurement & operator=(const GL_Measurement &) = delete;
 	~GL_Measurement(){
-		if (state > UNINITED){
-			glDeleteQueries(backend == CORE ? 2 : 1, queryID);
-		}
+		if(backend != UNSUPPORTED) glDeleteQueries(slotCount * queriesPerSlot(), queryID);
 	}
 
-protected:
-
-	enum Backend{
-		UNSUPPORTED,
-		CORE,
-		CORE_ELAPSED,
-		EXTENSION
-	};
-
-	enum State{
-		UNINITED,
-		INITED,
-		MEASURING,
-		MEASURED,
-		RESULT_READY
-	};
-
-	uint64_t measuredFrame;
-	uint64_t measurementResult = 0; // nanoseconds
-	State state = UNINITED;
+private:
+	enum Backend { UNSUPPORTED, CORE, CORE_ELAPSED, EXTENSION };
 	Backend backend = UNSUPPORTED;
-	GLuint queryID[2];
-};
+	static constexpr unsigned readbackDelayFrames = 5;
+	// Submit before polling the overlay, with two extra slots for late results.
+	static constexpr unsigned slotCount = readbackDelayFrames + 1 + 2;
+	unsigned queriesPerSlot() const {return backend == CORE ? 2 : 1;}
+	GLuint * writeSlot(){return queryID + ((head + pending) % slotCount) * queriesPerSlot();}
 
+	GLuint queryID[slotCount * 2];
+	uint64_t frames[slotCount];
+	unsigned head = 0, pending = 0;
+	uint64_t lastFrame = 0;
+	bool measuring = false, hasSample = false;
+};
 
 #endif

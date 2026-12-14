@@ -1813,7 +1813,7 @@ void ofxTimeMeasurements::drawSmoothFpsClock(float x, float y, float radius){
 	#else
 	ofRotateDeg(r, 0, 0, 1);
 	#endif
-	const float s = radius * 0.05f;
+	const float s = radius * 0.08f;
 	const ofStyle & style = ofGetStyle();
 	const float left = -s * 0.5f - (style.rectMode == OF_RECTMODE_CENTER ? radius * 0.5f : 0);
 	const float top = style.rectMode == OF_RECTMODE_CENTER ? -s : -s * 0.5f;
@@ -1822,7 +1822,7 @@ void ofxTimeMeasurements::drawSmoothFpsClock(float x, float y, float radius){
 	addColoredQuad(hand, left, top, left + radius, top + s, style.color);
 	hand.draw();
 	ofPopMatrix();
-	r+= 10;
+	r+= 10 * (60.0f / float(ofGetTargetFrameRate()));
 }
 
 #endif

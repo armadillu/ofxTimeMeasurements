@@ -2,6 +2,7 @@
 
 #include "ofMain.h"
 #include "ofxTimeMeasurements.h"
+#include "TimingChecks.h"
 
 static int tcount = 1;
 
@@ -32,6 +33,9 @@ class ofApp : public ofBaseApp,  ofThread{
 		vector<MyThread*> myThreads;
 
 	private:
+		#ifndef TIME_MEASUREMENTS_DISABLED
+		TimingChecks checks;
+		#endif
 		int crossFrameUpdate = 0;
 		bool crossFrameSampleActive = false;
 };

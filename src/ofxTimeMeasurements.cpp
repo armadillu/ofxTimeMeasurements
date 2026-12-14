@@ -385,6 +385,21 @@ void ofxTimeMeasurements::stopMeasuringGL(const string & name){
 #endif
 
 
+void ofxTimeMeasurements::ThreadInfo::pushDisplayParent(Timing & timing){
+	timing.previous = displayParent;
+	if(displayParent) displayParent->next = &timing;
+	displayParent = &timing;
+}
+
+
+void ofxTimeMeasurements::ThreadInfo::unlinkDisplayParent(Timing & timing){
+	if(timing.previous) timing.previous->next = timing.next;
+	if(timing.next) timing.next->previous = timing.previous;
+	if(displayParent == &timing) displayParent = timing.previous;
+	timing.previous = timing.next = nullptr;
+}
+
+
 bool ofxTimeMeasurements::startMeasuring(const string & ID, bool accumulate, bool ifClause){
 	if(!enabled) return true;
 
@@ -442,7 +457,7 @@ bool ofxTimeMeasurements::startMeasuring(const string & ID, bool accumulate, boo
 	if(entry == info.timings.end()){
 		const string key = info.keyPrefix + ID;
 		// Redraws can run inside another callback. Keep automatic rows independent of the call stack.
-		const bool rootScope = isAutomaticTiming(key) || info.activeTimings.empty();
+		const bool rootScope = isAutomaticTiming(key) || !info.displayParent;
 		auto stored = times.find(key);
 		TimeMeasurement * measurement;
 		if(stored == times.end()){
@@ -459,7 +474,7 @@ bool ofxTimeMeasurements::startMeasuring(const string & ID, bool accumulate, boo
 		}else{
 			measurement = stored->second;
 		}
-		auto * parent = rootScope ? info.tree.getRoot() : info.activeTimings.back().entry->second.node;
+		auto * parent = rootScope ? info.tree.getRoot() : info.displayParent->node;
 		auto * node = key == TIME_MEASUREMENTS_SETUP_KEY
 			? parent->prependChild(key) : parent->addChildren(key);
 		entry = info.timings.emplace(ID, ThreadInfo::Timing{measurement, node}).first;
@@ -467,17 +482,17 @@ bool ofxTimeMeasurements::startMeasuring(const string & ID, bool accumulate, boo
 
 	auto * t = entry->second.measurement;
 	const bool sectionEnabled = t->settings.enabled;
-	const bool topLevel = info.activeTimings.empty();
-	const bool started = !t->measuring;
-	// Map entries keep their addresses when inserting new timing names.
-	info.activeTimings.push_back({&*entry, started});
-	if(!started){
+	if(t->measuring){
+		// Consume the matching duplicate stop without ending the original measurement.
+		++t->duplicateStarts;
 		lock.unlock();
 		ofLogWarning("ofxTimeMeasurements") << "Timer \"" << t->key
 			<< "\" is already active. Use a distinct name for a nested scope.";
 		return sectionEnabled;
 	}
 
+	auto & timing = entry->second;
+	info.pushDisplayParent(timing);
 	t->life = 1.0f;
 	t->measuring = true;
 	t->canceledByDisable = false;
@@ -488,8 +503,10 @@ bool ofxTimeMeasurements::startMeasuring(const string & ID, bool accumulate, boo
 	const uint64_t startTime = nowNanoseconds();
 	t->nanosecondsStart = startTime;
 	t->thread = thread;
-	if(topLevel && sectionEnabled && thread != ThreadId() && !isMainThread(thread)){
-		info.workerTiming = t;
+	timing.countsForWorker = sectionEnabled && thread != ThreadId() && !isMainThread(thread);
+	if(timing.countsForWorker){
+		if(info.activeWorkerTimers == 0) info.workerStartNanoseconds = startTime;
+		++info.activeWorkerTimers;
 	}
 
 	lock.unlock();
@@ -521,69 +538,45 @@ float ofxTimeMeasurements::stopMeasurement(const string & ID, bool accumulate, b
 	if(threadIt == threadInfo.end()) return 0.0f;
 
 	auto & info = threadIt->second;
-	auto & stack = info.activeTimings;
-	if(eventBoundary && !stack.empty() && stack.back().entry->first != ID){
-		const auto event = std::find_if(stack.rbegin(), stack.rend(), [&](const ThreadInfo::ActiveTiming & active){
-			return active.entry->first == ID;
-		});
-		if(event != stack.rend()){
-			// A no-if timer can continue after its automatic event scope ends.
-			for(auto it = event.base(); it != stack.end(); ++it){
-				if(!it->started) continue;
-				auto * open = it->entry->second.measurement;
-				if(!open->ifClause){
-					open->detachedFromEvent = true;
-				}else{
-					open->measuring = false;
-					if(!open->error){
-						ofLogWarning("ofxTimeMeasurements") << "Timer \"" << open->key
-							<< "\" was left open at the end of " << ID << ". End the timer before returning from the event.";
-					}
-					open->error = true;
-				}
-			}
-			stack.erase(event.base(), stack.end());
-		}
-	}
-
-	TimeMeasurement * t;
-	if(!stack.empty() && stack.back().entry->first == ID){
-		const auto active = stack.back();
-		stack.pop_back();
-		if(!active.started) return 0.0f;
-		t = active.entry->second.measurement;
-	}else{
-		auto requested = info.timings.find(ID);
-		t = requested == info.timings.end() ? nullptr : requested->second.measurement;
-		if(eventBoundary || !t || !t->detachedFromEvent){
-			if(t && t->canceledByDisable){
-				t->canceledByDisable = false;
-				return 0.0f;
-			}
-			if(t && !t->measuring){
-				t->error = true;
-			}
-			const string activeName = stack.empty() ? "(none)" : stack.back().entry->second.measurement->key;
-			const string requestedName = info.keyPrefix + ID;
-			lock.unlock();
-			ofLogWarning("ofxTimeMeasurements") << "Can't stop timer \"" << requestedName
-				<< "\". Active timer: " << activeName;
+	auto entry = info.timings.find(ID);
+	auto * t = entry == info.timings.end() ? nullptr : entry->second.measurement;
+	if(!t || !t->measuring){
+		if(t && t->canceledByDisable){
+			t->canceledByDisable = false;
 			return 0.0f;
 		}
+		if(t) t->error = true;
+		const string requestedName = info.keyPrefix + ID;
+		lock.unlock();
+		ofLogWarning("ofxTimeMeasurements") << "Can't stop timer \"" << requestedName
+			<< "\". No active measurement with this name on this thread.";
+		return 0.0f;
+	}
+	if(t->duplicateStarts){
+		--t->duplicateStarts;
+		return 0.0f;
 	}
 
+	auto & timing = entry->second;
+	if(eventBoundary){
+		// Timers opened in a callback can outlive it without parenting later events.
+		while(timing.next) info.unlinkDisplayParent(*timing.next);
+	}
+	info.unlinkDisplayParent(timing);
 	t->measuring = false;
-	t->detachedFromEvent = false;
 	t->error = false;
 	t->updatedLastFrame = true;
 	const uint64_t duration = timeNow - t->nanosecondsStart;
 	t->duration = duration;
-	if(info.workerTiming == t){
-		const uint64_t start = std::max(t->nanosecondsStart, previousFrameTime);
-		if(timeNow > start){
-			info.workerNanosecondsThisFrame += timeNow - start;
+	// Overlapping timers keep the worker busy until the last one stops.
+	if(timing.countsForWorker){
+		--info.activeWorkerTimers;
+		if(info.activeWorkerTimers == 0){
+			const uint64_t start = std::max(info.workerStartNanoseconds, previousFrameTime);
+			if(timeNow > start){
+				info.workerNanosecondsThisFrame += timeNow - start;
+			}
 		}
-		info.workerTiming = nullptr;
 	}
 	if(!freeze){
 		if(averaging){
@@ -934,9 +927,9 @@ void ofxTimeMeasurements::draw(int x, int y) {
 			drawLines[headerIndex].headerPercent = mainDuration * percentPerNanosecond;
 		}else if(thread != ThreadId()){
 			uint64_t workerNanoseconds = tinfo.workerNanosecondsThisFrame;
-			if(tinfo.workerTiming){
+			if(tinfo.activeWorkerTimers){
 				// Split an open scope at the frame boundary so its time is counted once.
-				const uint64_t start = std::max(tinfo.workerTiming->nanosecondsStart, previousFrameTime);
+				const uint64_t start = std::max(tinfo.workerStartNanoseconds, previousFrameTime);
 				if(frameTime > start){
 					workerNanoseconds += frameTime - start;
 				}
@@ -1774,12 +1767,13 @@ void ofxTimeMeasurements::setEnabled(bool ena){
 				entry.second->canceledByDisable = true;
 			}
 			entry.second->measuring = false;
-			entry.second->detachedFromEvent = false;
+			entry.second->duplicateStarts = 0;
 		}
 		for(auto & entry : threadInfo){
 			auto & info = entry.second;
-			info.activeTimings.clear();
-			info.workerTiming = nullptr;
+			while(info.displayParent) info.unlinkDisplayParent(*info.displayParent);
+			info.activeWorkerTimers = 0;
+			info.workerStartNanoseconds = 0;
 			info.workerNanosecondsThisFrame = 0;
 			info.workerFrameDuration = 0.0;
 		}

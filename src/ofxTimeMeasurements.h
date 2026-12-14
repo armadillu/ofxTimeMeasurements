@@ -230,7 +230,7 @@ class ofxTimeMeasurements {
 			double avgDuration;
 			double displayedAccumulatedNanoseconds = 0.0;
 			bool measuring = false;
-			bool detachedFromEvent = false;
+			unsigned duplicateStarts = 0;
 			bool canceledByDisable = false;
 			bool error = false;
 			bool updatedLastFrame = false;
@@ -281,20 +281,23 @@ class ofxTimeMeasurements {
 			struct Timing{
 				TimeMeasurement * measurement;
 				MinimalTree::Node * node;
+				Timing * previous = nullptr;
+				Timing * next = nullptr;
+				bool countsForWorker = false;
 			};
-			using TimingIndex = std::unordered_map<std::string, Timing>;
-			struct ActiveTiming{
-				const TimingIndex::value_type * entry;
-				bool started;
-			};
+
+			// Map entries keep stable addresses. The links only choose parents for new rows.
+			std::unordered_map<std::string, Timing> timings;
+			Timing * displayParent = nullptr;
+			void pushDisplayParent(Timing & timing);
+			void unlinkDisplayParent(Timing & timing);
 
 			MinimalTree 					tree;
 			ofColor							color;
 			int								order;
 			std::string						keyPrefix;
-			TimingIndex						timings;
-			std::vector<ActiveTiming> activeTimings;
-			TimeMeasurement *				workerTiming = nullptr;
+			unsigned						activeWorkerTimers = 0;
+			uint64_t						workerStartNanoseconds = 0;
 			uint64_t						workerNanosecondsThisFrame = 0;
 			double							workerFrameDuration = 0.0;
 		};

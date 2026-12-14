@@ -23,6 +23,9 @@ void ofApp::setup(){
 	#ifdef USE_OFX_SLUG
 		TIME_SAMPLE_GET_INSTANCE()->drawUiWithSlug("fonts/VeraMono.ttf");
 	#endif
+	#ifndef TIME_MEASUREMENTS_DISABLED
+		checks.start();
+	#endif
 	startThread();
 }
 
@@ -43,6 +46,10 @@ void ofApp::threadedFunction(){
 
 void ofApp::update(){
 
+	#ifndef TIME_MEASUREMENTS_DISABLED
+		checks.update();
+	#endif
+
 	TS_START("simple measurement");
 		ofSleepMillis(1);
 	TS_STOP("simple measurement");
@@ -59,19 +66,15 @@ void ofApp::update(){
 	TS_STOP("nested measurement1");
 
 
-	#ifndef TIME_MEASUREMENTS_DISABLED
 	// Window refreshes can draw a frame without calling update().
 	crossFrameUpdate = (crossFrameUpdate + 1) % 60;
-	if (!TIME_SAMPLE_GET_ENABLED()){
-		crossFrameSampleActive = false;
-	}else if (crossFrameUpdate == 1){
+	if (crossFrameUpdate == 1){
 		TS_START_NIF("sample across frames");
 		crossFrameSampleActive = true;
 	}else if (crossFrameUpdate == 3 && crossFrameSampleActive){
 		TS_STOP_NIF("sample across frames");
 		crossFrameSampleActive = false;
 	}
-	#endif
 
 	if (ofGetFrameNum()%600 == 30 || ofGetFrameNum() == 1){
 		TS_START("some uncommon method")
@@ -130,10 +133,18 @@ void ofApp::draw(){
 					   "*instructions are show in the widget when active",
 					   10,
 					   20);
+	#ifndef TIME_MEASUREMENTS_DISABLED
+	ofDrawBitmapStringHighlight(checks.status + "\nR reruns checks    M measures overhead\n" + checks.overhead, 10, 125);
+	#endif
 }
 
 
 void ofApp::keyPressed( ofKeyEventArgs & key ){
+
+	#ifndef TIME_MEASUREMENTS_DISABLED
+	if(key.key == 'r' || key.key == 'R') checks.start();
+	if(key.key == 'm' || key.key == 'M') checks.benchmark();
+	#endif
 
 	TS_START("keyDown");
 	if(key.key == ' '){

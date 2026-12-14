@@ -44,6 +44,10 @@ TS_STOP("measurement1")
 ```
 The ofxTimeMeasurements widget will list a line named "measurement1" showing how long it took for the section to execute.
 
+CPU timers are matched by name on the thread that started them. They can overlap and finish in any order, even many frames later. Each timer measures all elapsed time between its own start and stop. Give each active timer a distinct name. The widget uses the nesting at first use to group rows.
+
+The standard macros wrap a single C++ block. For separate callbacks, use the no-if macros below or call `startMeasuring()` and `stopMeasuring()` directly.
+
 ### 3.2 Accumulation Mode
 
 You can accumulate the time spent across one frame over sections of your code. This can be handy when a methods is called several times over one frame.
@@ -73,6 +77,8 @@ a = 1; //we can now access the variable declared in the TM scope.
 ```
 
 You can also use both NIF and ACC, see TS_START_ACC_NIF() and family.
+
+For example, start `TS_START_NIF("load")` in `setup()` and call `TS_STOP_NIF("load")` from a completion callback during a later `update()`.
 
 ### 3.4 Scope Mode
 
@@ -128,6 +134,8 @@ TSGL_STOP("FancyShader");
 
 
 ## 4. KEYBOARD COMMANDS / INTERACTIVE MODE
+
+The example runs timer checks at startup. It tries all 24 stop orders for four timers on two threads, reuses names and checks overlapping timings across 120 updates. The result appears on screen and the first failure is logged with its update number. Press **R** to rerun after completion. Press **M** to measure the mean cost of 10,000 start/stop pairs in the current build. This benchmark adds work to the keypress frame. Use a Release build for representative results.
 
 ofxTimeMeasurements responds to a few pre-defined keyboard commands:
 
@@ -193,7 +201,7 @@ in OF v09, you need to call ```TIME_SAMPLE_ADD_SETUP_HOOKS()``` in your main()
 #### 5.6 PERCENTAGES
 The bars shown besides the ms counts represent how much of a full frame that code section takes. For example; on a 60fps app, if a code section takes 16.6ms, the bar will take the whole width.
 
-The **Main Thread** header shows the combined `update()` and `draw()` time as a share of the target frame budget. Each worker thread header shows the time spent in its measured top-level scopes during the frame, using the same budget. Nested scopes count through their outer scope, and a scope spanning multiple frames contributes its elapsed time to each frame.
+The **Main Thread** header shows the combined `update()` and `draw()` time as a share of the target frame budget. Each worker thread header shows the time during the frame when at least one enabled timer was running, using the same budget. Overlapping intervals count once, and a timer spanning multiple frames contributes its elapsed time to each frame.
 
 Once a GPU timing is available, the orange **OpenGL** header shows the measured share of the target frame budget. It sums the latest displayed timings for enabled, non-overlapping GL scopes that ran in the current frame.
 

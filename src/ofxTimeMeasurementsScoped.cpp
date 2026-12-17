@@ -11,6 +11,8 @@
 #include "ofxTimeMeasurementsMacros.h"
 #include <utility>
 
+#ifndef TIME_MEASUREMENTS_DISABLED
+
 ofxTimeMeasurementsScoped::ofxTimeMeasurementsScoped(std::string key, bool acc)
 : acc(acc), key(std::move(key)) {
 
@@ -28,3 +30,5 @@ ofxTimeMeasurementsScoped::~ofxTimeMeasurementsScoped(){
 		TS_STOP_NIF(key);
 	}
 }
+
+#endif

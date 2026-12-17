@@ -74,9 +74,9 @@ MinimalTree::Node* MinimalTree::Node::getNextChildren() const{
 		if(parent->children.size()){
 			auto it = std::find(parent->children.begin(), parent->children.end(), this);
 			if(it != parent->children.end()){
-				int index = it - parent->children.begin();
-				if(index + 1 < parent->children.size()){
-					return parent->children[index + 1];
+				++it;
+				if(it != parent->children.end()){
+					return *it;
 				}
 			}
 		}

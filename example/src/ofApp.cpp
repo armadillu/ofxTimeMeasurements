@@ -20,7 +20,7 @@ void ofApp::setup(){
 
 	//TIME_SAMPLE_GET_INSTANCE()->drawUiWithFontStash("fonts/VeraMono.ttf");
 	//TIME_SAMPLE_GET_INSTANCE()->drawUiWithFontStash2("fonts/VeraMono.ttf");
-	#ifdef USE_OFX_SLUG
+	#if defined(USE_OFX_SLUG) && !defined(TIME_MEASUREMENTS_DISABLED)
 		TIME_SAMPLE_GET_INSTANCE()->drawUiWithSlug("fonts/VeraMono.ttf");
 	#endif
 	#ifndef TIME_MEASUREMENTS_DISABLED

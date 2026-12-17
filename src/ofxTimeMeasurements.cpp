@@ -250,6 +250,8 @@ void ofxTimeMeasurements::_windowResized(ofResizeEventArgs &e) {
 		}
 		++it;
 	}
+	#else
+	(void)e;
 	#endif
 }
 
@@ -403,10 +405,8 @@ void ofxTimeMeasurements::ThreadInfo::unlinkDisplayParent(Timing & timing){
 bool ofxTimeMeasurements::startMeasuring(const string & ID, bool accumulate, bool ifClause){
 	if(!enabled) return true;
 
-	uint64_t wastedTime;
-	if(internalBenchmark){
-		wastedTime = nowNanoseconds();
-	}
+	const bool benchmark = internalBenchmark;
+	const uint64_t benchmarkStart = benchmark ? nowNanoseconds() : 0;
 
 	if(!settingsLoaded){
 		loadSettings();
@@ -510,8 +510,8 @@ bool ofxTimeMeasurements::startMeasuring(const string & ID, bool accumulate, boo
 	}
 
 	lock.unlock();
-	if(internalBenchmark){
-		wastedTimeThisFrame += startTime - wastedTime;
+	if(benchmark){
+		wastedTimeThisFrame += startTime - benchmarkStart;
 	}
 	return sectionEnabled;
 }
@@ -604,7 +604,7 @@ void ofxTimeMeasurements::setDrawLocation(ofxTMDrawLocation l, ofVec2f p){
 }
 
 
-void ofxTimeMeasurements::_afterDraw(ofEventArgs &d){
+void ofxTimeMeasurements::_afterDraw(ofEventArgs &){
 	stopMeasurement(TIME_MEASUREMENTS_DRAW_KEY, false, true);
 	if(drawAuto){
 		autoDraw();
@@ -696,10 +696,8 @@ void ofxTimeMeasurements::draw(int x, int y) {
 	}
 
 	float fr = ofGetFrameRate();
-	uint64_t timeNow;
-	if(internalBenchmark){
-		timeNow = nowNanoseconds();
-	}
+	const bool benchmark = internalBenchmark;
+	const uint64_t benchmarkStart = benchmark ? nowNanoseconds() : 0;
 	currentFrameNum = ofGetFrameNum();
 	if(currentFrameNum%120 == 60){
 		int newFrameRate = ofGetTargetFrameRate();
@@ -1205,7 +1203,7 @@ void ofxTimeMeasurements::draw(int x, int y) {
 		addDivider(snapToPixel(menuTop + charH));
 	}
 	float benchmarkY = y;
-	if(internalBenchmark){
+	if(benchmark){
 		if(drawLocation == TIME_MEASUREMENTS_TOP_LEFT ||
 		   drawLocation == TIME_MEASUREMENTS_TOP_RIGHT ||
 		   drawLocation == TIME_MEASUREMENTS_CUSTOM_LOCATION ){
@@ -1251,7 +1249,7 @@ void ofxTimeMeasurements::draw(int x, int y) {
 
 	endTextBatch(); ////////////////////////////////////////////////////////////////////////
 
-	if(internalBenchmark){
+	if(benchmark){
 		ofSetColor(currentFrameNum%3 ? 255 : 64);
 		const FontRenderer oldFontRenderer = fontRenderer;
 		if (fontRenderer != RENDER_WITH_OFXSLUG) fontRenderer = RENDER_WITH_OF_BITMAP_FONT;
@@ -1265,8 +1263,8 @@ void ofxTimeMeasurements::draw(int x, int y) {
 	ofPopMatrix();
 	ofPopStyle();
 
-	if(internalBenchmark){
-		wastedTimeDrawingThisFrame += nowNanoseconds() - timeNow;
+	if(benchmark){
+		wastedTimeDrawingThisFrame += nowNanoseconds() - benchmarkStart;
 		wastedTimeAvg = wastedTimeThisFrame * 0.025f + 0.975f * wastedTimeAvg;
 		wastedTimeDrawingAvg = wastedTimeDrawingThisFrame * 0.025f + 0.975f * wastedTimeDrawingAvg;
 		wastedTimeThisFrame = wastedTimeDrawingThisFrame = 0;
@@ -1335,12 +1333,13 @@ ofxHistoryPlot* ofxTimeMeasurements::makeNewPlot(string name){
 
 bool ofxTimeMeasurements::_keyPressed(ofKeyEventArgs &e){
 
-	if (e.key == enableKey){
+	const auto key = static_cast<unsigned int>(e.key);
+	if (key == enableKey){
 		TIME_SAMPLE_SET_ENABLED(!TIME_SAMPLE_GET_ENABLED());
 	}
 
 	if (TIME_SAMPLE_GET_ENABLED()){
-		if (e.key == activateKey){
+		if (key == activateKey){
 			menuActive = !menuActive;
 			cantDisableSelection.clear();
 		}
@@ -1380,12 +1379,13 @@ bool ofxTimeMeasurements::_keyPressed(ofKeyEventArgs &e){
 		bool ret = false;
 		if(menuActive){
 
-			if (drawLines.size()){
-				int selIndex = -1;
-				for(size_t i = 0; i < drawLines.size(); i++){
+			const auto lineCount = drawLines.size();
+			if (lineCount){
+				auto selIndex = lineCount;
+				for(size_t i = 0; i < lineCount; i++){
 					if (drawLines[i].key == selection) selIndex = i;
 				}
-				if(selIndex != -1){
+				if(selIndex != lineCount){
 					switch (e.key) {
 
 						case OF_KEY_DOWN:{
@@ -1396,10 +1396,10 @@ bool ofxTimeMeasurements::_keyPressed(ofKeyEventArgs &e){
 								#endif
 							}else{
 								selIndex ++;
-								if(selIndex >= drawLines.size()) selIndex = 0;
+								if(selIndex == lineCount) selIndex = 0;
 								while(drawLines[selIndex].tm == NULL){
 									selIndex ++;
-									if(selIndex >= drawLines.size()) selIndex = 0;
+									if(selIndex == lineCount) selIndex = 0;
 								}
 								selection = drawLines[selIndex].key;
 							}
@@ -1411,11 +1411,9 @@ bool ofxTimeMeasurements::_keyPressed(ofKeyEventArgs &e){
 								plotHeight += 10;
 								#endif
 							}else{
-								selIndex --;
-								if(selIndex < 0 ) selIndex = (int)drawLines.size() - 1;
+								selIndex = selIndex == 0 ? lineCount - 1 : selIndex - 1;
 								while(drawLines[selIndex].tm == NULL){
-									selIndex --;
-									if(selIndex < 0 ) selIndex = (int)drawLines.size() - 1;
+									selIndex = selIndex == 0 ? lineCount - 1 : selIndex - 1;
 								}
 								selection = drawLines[selIndex].key;
 							}
@@ -1627,7 +1625,7 @@ void ofxTimeMeasurements::saveSettings(){
 }
 
 
-void ofxTimeMeasurements::_appExited(ofEventArgs &e){
+void ofxTimeMeasurements::_appExited(ofEventArgs &){
 	if(savesSettingsOnExit) saveSettings();
 	#ifndef TARGET_OPENGLES
 	measuringGlStack.clear();

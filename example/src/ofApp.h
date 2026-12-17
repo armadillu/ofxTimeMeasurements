@@ -32,10 +32,12 @@ class ofApp : public ofBaseApp,  ofThread{
 		void threadedFunction();
 		vector<MyThread*> myThreads;
 
+	#ifndef TIME_MEASUREMENTS_DISABLED
 	private:
 		#ifndef TIME_MEASUREMENTS_DISABLED
 		TimingChecks checks;
 		#endif
 		int crossFrameUpdate = 0;
 		bool crossFrameSampleActive = false;
+	#endif
 };

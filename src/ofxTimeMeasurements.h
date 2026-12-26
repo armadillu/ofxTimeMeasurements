@@ -474,7 +474,7 @@ class ofxTimeMeasurements {
 		};
 		GLIndex glTimes;
 		std::vector<ActiveGLTiming> measuringGlStack;
-		unsigned glSampleInterval = 1;
+		unsigned glSampleInterval = 6;
 		uint64_t droppedGLSamples = 0;
 		const std::string 							glPrefix = "GL_";
 		double									glFrameDuration = 0.0;

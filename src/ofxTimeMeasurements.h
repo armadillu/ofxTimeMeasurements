@@ -243,6 +243,7 @@ class ofxTimeMeasurements {
 			float life;
 			bool isGL; //this is a GL measurement, some behaviors don't apply
 			#ifndef TARGET_OPENGLES
+			bool ranGL = false;
 			bool ranTopLevelGL = false;
 			bool hasGLResult = false;
 			#endif
@@ -273,6 +274,7 @@ class ofxTimeMeasurements {
 			ofColor lineBgColor;
 			ofColor plotColor; //if a > 0 , this measurement is being plotted
 			float percentGraph;
+			float percentGraphOpacity = 1.0f;
 			TimeMeasurement * tm;
 			PrintedLine(){ tm = NULL; plotColor.a = 0; isAccum = false; percentGraph = 0.0f; }
 		};

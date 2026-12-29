@@ -380,8 +380,10 @@ void ofxTimeMeasurements::stopMeasuringGL(const string & name){
 	measuringGlStack.pop_back();
 	auto & timing = active.entry->second;
 	if(active.started) timing.query.stop();
-	if(measuringGlStack.empty() && timing.measurement->settings.enabled){
-		timing.measurement->ranTopLevelGL = true;
+	if(timing.measurement->settings.enabled){
+		// A scope can run even when its GPU query was skipped.
+		timing.measurement->ranGL = true;
+		if(measuringGlStack.empty()) timing.measurement->ranTopLevelGL = true;
 	}
 }
 #endif
@@ -684,7 +686,6 @@ void ofxTimeMeasurements::updateGLMeasurements(){
 			tm->hasGLResult = true;
 			tm->updatedLastFrame = true;
 		}
-		tm->life = 1.0f;
 	}
 }
 #endif
@@ -745,6 +746,11 @@ void ofxTimeMeasurements::draw(int x, int y) {
 			}
 		}
 		t->ranTopLevelGL = false;
+		if(t->ranGL){
+			t->ranGL = false;
+			t->life = 1.0f;
+			continue;
+		}
 		#endif
 		if(!t->measuring){
 			if (t->life > 0.01f){
@@ -882,6 +888,7 @@ void ofxTimeMeasurements::draw(int x, int y) {
 						l.durationNs = l.isAccum ? t->displayedAccumulatedNanoseconds : t->avgDuration;
 						if(drawPercentageAsGraph && !l.showCantDisable && l.enabled && (t->updatedLastFrame || l.isGL)){
 							l.percentGraph = l.durationNs * percentPerNanosecond / 100.0;
+							if(l.isGL) l.percentGraphOpacity = t->life;
 						}
 						if(l.measuring) l.durationNs = frameTime - t->nanosecondsStart;
 
@@ -1178,6 +1185,7 @@ void ofxTimeMeasurements::draw(int x, int y) {
 				gC = ofColor(line.lineBgColor, a) * (1.0f - pct) + ofColor(255,0,0,a) * pct;
 			}
 
+			gC.a *= line.percentGraphOpacity;
 			addColoredQuad(widgetMesh, barLeft, barTop, barLeft + charW * 6.25f * pct, barTop + rowHeight * 0.65f, gC);
 		}
 	}

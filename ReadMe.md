@@ -130,7 +130,8 @@ TSGL_STOP("FancyShader");
 * Only timestamp queries support nesting. Use distinct names and stop in reverse order. Elapsed queries must run sequentially.
 * It's ok to nest/mix these within standard "CPU" measurements.
 * There's also "no if" version of this measurement, see 3.3 to learn more. TSGL_START_NIF() and TSGL_STOP_NIF().
-* Rows hold their last timing between results. Averages incorporate each completed sample. Plots advance once per overlay draw with fresh data.
+* Idle GL rows fade and keep their last timing visible, even with expired timing or thread removal enabled. Running the scope again immediately brightens its row, even if sampling skips that frame.
+* Averages incorporate each completed sample. Plots advance once per overlay draw with fresh data.
 
 
 ## 4. KEYBOARD COMMANDS / INTERACTIVE MODE

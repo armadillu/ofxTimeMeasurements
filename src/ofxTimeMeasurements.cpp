@@ -868,7 +868,8 @@ void ofxTimeMeasurements::draw(int x, int y) {
 					#endif
 
 					bool visible = t->settings.visible;
-					bool alive = t->life > 0.0001;
+					// GL rows register once. Their life controls fading only, even when the whole section is idle.
+					const bool alive = t->isGL || t->life > 0.0001;
 					if(alive){
 						numAlive++;
 					}

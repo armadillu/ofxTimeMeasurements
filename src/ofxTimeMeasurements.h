@@ -159,7 +159,7 @@ class ofxTimeMeasurements {
 		float getLastDurationFor(const std::string & ID); //ms
 		float getAvgDurationFor(const std::string & ID); //ms
 
-		void setUiScale(float scale);
+		void setUiScale(float scale); // Base scale before the saved keyboard adjustment
 		float getUiScale(){return uiScale;}
 
 		void setRemoveExpiredThreads(bool b){removeExpiredThreads = b;}
@@ -408,6 +408,8 @@ class ofxTimeMeasurements {
 
 		bool 									settingsLoaded;
 		float 									uiScale;
+		float baseUiScale = 1.0f;
+		float uiScaleMultiplier = 1.0f;
 		#if defined(USE_OFX_HISTORYPLOT)
 		std::map<std::string, ofxHistoryPlot*>			plots;
 		int										plotHeight;

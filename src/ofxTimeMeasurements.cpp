@@ -11,6 +11,10 @@
 #include <algorithm>
 #include <cmath>
 #include <float.h>
+#include <iomanip>
+#include <limits>
+#include <locale>
+#include <sstream>
 
 #ifndef TIME_MEASUREMENTS_DISABLED
 
@@ -1352,8 +1356,11 @@ bool ofxTimeMeasurements::_keyPressed(ofKeyEventArgs &e){
 			cantDisableSelection.clear();
 		}
 		if(menuActive){
-			if(e.key == '+'){ setUiScale(uiScale + 0.1);}
-			if(e.key == '-'){ setUiScale(MAX(uiScale - 0.1, 0.50));}
+			if(e.key == '+' || e.key == '-'){
+				const float scale = e.key == '+' ? uiScale + 0.1f : std::max(uiScale - 0.1f, 0.5f);
+				uiScaleMultiplier = scale / baseUiScale;
+				setUiScale(baseUiScale);
+			}
 			if(e.key == '.'){ msPrecision = ofClamp(msPrecision+1, 0, 8);}
 			if(e.key == ','){ msPrecision = ofClamp(msPrecision-1, 1, 8);}
 
@@ -1563,6 +1570,7 @@ void ofxTimeMeasurements::loadSettings(){
 	//FIXME: this might get called before OF is setup, os ofToDataPath gives us weird results sometimes?
 	string f = ofToDataPath(TIME_MEASUREMENTS_SETTINGS_FILENAME, true);
 	ifstream myfile(f.c_str());
+	uiScaleMultiplier = 1.0f;
 	string name, visible, enabled_, plotting;
 	if (myfile.is_open()){
 
@@ -1572,7 +1580,17 @@ void ofxTimeMeasurements::loadSettings(){
 			if (equals == string::npos || equals == 0) continue;
 			name = wholeLine.substr(0, equals);
 			size_t firstBar = wholeLine.find('|', equals + 1);
-			if (firstBar == string::npos) continue;
+			if (firstBar == string::npos) {
+				if(name == "uiScaleMultiplier"){
+					istringstream value(wholeLine.substr(equals + 1));
+					value.imbue(std::locale::classic());
+					float multiplier;
+					if(value >> multiplier && (value >> std::ws).eof() && std::isfinite(multiplier) && multiplier > 0){
+						uiScaleMultiplier = multiplier;
+					}
+				}
+				continue;
+			}
 			visible = wholeLine.substr(equals + 1, firstBar - equals - 1);
 			size_t secondBar = wholeLine.find('|', firstBar + 1);
 			if (secondBar != string::npos) {
@@ -1601,6 +1619,7 @@ void ofxTimeMeasurements::loadSettings(){
 	}else{
 		ofLogWarning("ofxTimeMeasurements") << "Unable to load Settings file " << TIME_MEASUREMENTS_SETTINGS_FILENAME;
 	}
+	setUiScale(baseUiScale);
 }
 
 
@@ -1611,6 +1630,8 @@ void ofxTimeMeasurements::saveSettings(){
 	}
 	ofstream myfile;
 	myfile.open(ofToDataPath(TIME_MEASUREMENTS_SETTINGS_FILENAME,true).c_str());
+	myfile.imbue(std::locale::classic());
+	myfile << "uiScaleMultiplier=" << std::setprecision(std::numeric_limits<float>::max_digits10) << uiScaleMultiplier << '\n';
 	for( unordered_map<string, TimeMeasurement*>::iterator ii = times.begin(); ii != times.end(); ++ii ){
 		string keyName = ii->first;
 		bool visible = times[keyName]->settings.visible;
@@ -1729,8 +1750,11 @@ void ofxTimeMeasurements::drawString(const string & text, const float & x, const
 
 
 void ofxTimeMeasurements::setUiScale(float scale){
-	if(fabs(scale - uiScale) > FLT_EPSILON){
-		uiScale = scale;
+	const float scaled = scale * uiScaleMultiplier;
+	if(!std::isfinite(scaled) || scaled <= 0) return;
+	baseUiScale = scale;
+	if(fabs(scaled - uiScale) > FLT_EPSILON){
+		uiScale = scaled;
 		#ifdef USE_OFX_FONTSTASH
 		if(fontRenderer == RENDER_WITH_OFXFONTSTASH && !fontStashFile.empty()){
 			drawUiWithFontStash(fontStashFile, fontSize);

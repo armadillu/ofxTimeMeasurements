@@ -143,6 +143,7 @@ ofxTimeMeasurements responds to a few pre-defined keyboard commands:
 *	'A' to toggle time sample averaging.
 * 	'T' when widget is visible (enabled) to get into interactive mode. The selection highlight blinks at 30 Hz based on elapsed time.
 *  ',', and '.' shift timing display resolution left and right.
+* In interactive mode, press `+` or `-` to resize the overlay text. The addon saves this adjustment in `ofxTimeMeasurements.settings` on exit and applies it to the app's UI scale at startup.
 * 	When in interactive mode, a "KEYBOARD COMMANDS" list is shown : basically on-screen instructions.
  	![](https://farm1.staticflickr.com/473/20007668446_d428e77cdf_o_d.png)
  	
